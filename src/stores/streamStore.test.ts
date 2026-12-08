@@ -184,11 +184,18 @@ describe("a continuation", () => {
 
     const redo = crypto.randomUUID();
     s().markContinuation(redo);
-    answer("Assist", `${REDO_MARK}\nJe parlerais de mon rôle de lead.`, redo);
-    // Misread: the old start goes, the whole answer is new.
-    expect(s().currentContent).toBe("Je parlerais de mon rôle de lead.");
+    answer("Assist", `${REDO_MARK}\nEnsuite je parlerais de mon rôle de lead.`, redo);
+    // Misread: the rest is rewritten after the first sentence, which stays (it may be said already).
+    expect(s().currentContent).toBe("Je commencerais par les logs. Ensuite je parlerais de mon rôle de lead.");
     expect(s().responseHistory).toHaveLength(1);
-    expect(s().responseHistory[0].content).toBe("Je parlerais de mon rôle de lead.");
+    expect(s().responseHistory[0].content).toBe("Je commencerais par les logs. Ensuite je parlerais de mon rôle de lead.");
+  });
+
+  it("keeps the first bullet or sentence when an answer is rewritten", async () => {
+    const { firstSentence } = await import("./streamStore");
+    expect(firstSentence("- Je pars du besoin métier.\n- Puis la cible.")).toBe("- Je pars du besoin métier.");
+    expect(firstSentence("Je pars du besoin métier, puis de la cible. Ensuite les API.")).toBe("Je pars du besoin métier, puis de la cible.");
+    expect(firstSentence("J'ai réduit le délai de 3.5 jours. Puis")).toBe("J'ai réduit le délai de 3.5 jours.");
   });
 });
 

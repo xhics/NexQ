@@ -8,12 +8,14 @@ import {
 } from "../lib/autoAnswer";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { isSpeakingAnswer } from "../hooks/useLiveSpeech";
-import { wordsSaidSinceAnswer } from "../hooks/useSaidSinceAnswer";
+import { plainWordList, readPosition, spokenWordsSinceAnswer, wordsSaidSinceAnswer } from "../hooks/useSaidSinceAnswer";
+import { youQuiet } from "../lib/otherPartySpeech";
 import { withoutNotes } from "../lib/answerNotes";
 import { useAIActionsStore } from "../stores/aiActionsStore";
-import { useQuestionStore } from "../stores/questionStore";
-import { NOTHING_MARK, REDO_MARK, answeredNothing, stillJudging, useStreamStore } from "../stores/streamStore";
+import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
+import { NOTHING_MARK, REDO_MARK, answeredNothing, firstSentence, stillJudging, useStreamStore } from "../stores/streamStore";
 import { showToast } from "../stores/toastStore";
+import { activeStories, matchStory, useStoryStore } from "../stores/storyStore";
 import type { DetectedQuestion, TranscriptSegment, TranscriptUpdateEvent } from "../lib/types";
 
 /**
@@ -205,9 +207,20 @@ export const TURN_MIN_WORDS = 4;
  */
 export function whatToAnswer(text: string, everyTurn: boolean): string | null {
   const sentence = lastSentence(text);
-  // "Deuxième mise en situation ?" announces the question; it isn't one yet.
-  if (sentence && looksLikeQuestion(sentence) && !isAnnouncement(sentence)) return withSetting(text, sentence);
   const sentences = (text.trim().match(/[^.?!。？！\n]+[.?!。？！]*/gu) ?? []).map((s) => s.trim()).filter(Boolean);
+  // "Thanks, we'll get back to you with the next steps": the interview is
+  // over, nothing to answer, unless they ask you something ("Any questions for us?").
+  const over = wrapsUp(text);
+  // "Do you have any questions for us?" names questions but announces none: it asks.
+  if (sentence && looksLikeQuestion(sentence) && (!isAnnouncement(sentence) || isClosingQuestion(sentence)) && !isSmallTalk(sentence)) {
+    if (over && !isClosingQuestion(sentence) && !ADDRESSES_YOU.test(sentence.toLowerCase().replace(/’/g, "'"))) return null;
+    return withSetting(text, sentence);
+  }
+  if (over) return null;
+  // "…how many years have you been working in AI? Whatever. Yep. Please go
+  // ahead.": the question, then a few words handing you the turn.
+  const handOff = questionBeforeHandOff(sentences);
+  if (handOff) return handOff;
   // "Passons à une question plus stratégique. Tu arrives sur un projet…": the
   // question is announced, then set out as a scenario. Answer the whole of it.
   for (let i = sentences.length - 2; i >= Math.max(0, sentences.length - 6); i--) {
@@ -218,12 +231,15 @@ export function whatToAnswer(text: string, everyTurn: boolean): string | null {
   if (!everyTurn) return null;
   const tail: string[] = [];
   for (let i = sentences.length - 1; i >= 0 && tail.length < 3; i--) {
+    // "Hi. How are you?", "Can you hear me?": no part of what to answer.
+    if (isSmallTalk(sentences[i])) continue;
     tail.unshift(sentences[i]);
     if (tail.join(" ").length >= 400) break;
   }
   const said = tail.join(" ");
   if (isTagQuestion(said) || isBackchannel(said) || said.split(/\s+/u).filter(Boolean).length < TURN_MIN_WORDS) return null;
-  if (isFeedback(said)) return null;
+  // A mark or a hold alone isn't answered; with advice on what to add, it is.
+  if (isFeedback(said) && !givesHint(said)) return null;
   return said;
 }
 
@@ -289,6 +305,20 @@ export function isFeedback(text: string): boolean {
   return FEEDBACK_PATTERNS.some((re) => re.test(lower));
 }
 
+/** Advice on what to add or how to answer: "ajoute l'impact", "il manque le contexte", "plus concret". */
+const HINT_PATTERNS = [
+  /\b(ajoute|ajoutez|précise|précisez|développe|développez|illustre|illustrez|insiste|insistez|chiffre|chiffrez|rends-le|rendez-le|essaie de|essayez de|pense à|pensez à|n'oublie pas|n'oubliez pas)(?![\p{L}\p{N}])/u,
+  /\bil (te |vous )?manque(rait)?\b/u, /\b(plus|davantage) (concret|précis|de contexte|d'impact|de chiffres|d'exemples?)\b/u,
+  /\bsi (tu devais|vous deviez)\b/u, /\b(tu pourrais|vous pourriez) (ajouter|préciser|donner|parler|illustrer)\b/u,
+  /\b(add|mention|be more|try to|you could)\b/u,
+];
+
+/** Whether a turn gives advice on the answer, even after a mark ("8/10, ajoute l'impact"). */
+export function givesHint(text: string): boolean {
+  const lower = text.toLowerCase().replace(/’/g, "'");
+  return HINT_PATTERNS.some((re) => re.test(lower));
+}
+
 const CLOSING_QUESTIONS = [
   /\b(avez-vous|as-tu|vous avez|tu as|aurais-tu|auriez-vous)\b[^.?!]*\bdes questions\b/u,
   /\bdes questions (pour nous|pour moi|à (me|nous) poser|de (ton|votre) côté)(?!\p{L})/u,
@@ -296,10 +326,91 @@ const CLOSING_QUESTIONS = [
   /\b(do you have|have you got|any) (any )?questions( for (us|me))?\b/u,
 ];
 
+/** "Une autre situation", "un autre exemple", "dans un autre contexte", "another example". */
+const ANOTHER = [
+  /\b(?:une? autre|d'autres|encore une?|une? (?:deuxième|second|seconde|troisième)|another|one more|a different)\b[^.?!]{0,40}?(?:situation|exemple|example|cas\b|case|projet|project|fois|expérience|experience|contexte|context|time)/u,
+  /\bautre chose\b/u,
+];
+
+/** Whether they ask for another example or situation: told from another project, as a new answer. */
+export function asksForAnother(text: string): boolean {
+  const lower = text.toLowerCase().replace(/’/g, "'");
+  return ANOTHER.some((re) => re.test(lower));
+}
+
 /** "Avez-vous des questions pour nous ?": the moment to ask yours, not to answer. */
 export function isClosingQuestion(text: string): boolean {
   const lower = text.toLowerCase().replace(/’/g, "'");
   return CLOSING_QUESTIONS.some((re) => re.test(lower));
+}
+
+const wordCount = (text: string) => text.split(/\s+/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+
+/** A sentence of small talk this long at most: a longer one may carry a real question too. */
+const SMALL_TALK_MAX_WORDS = 14;
+/** A greeting alone: "Hi.", "Hey, Tom.", "Hello?", "Bonjour Marie". */
+const GREETING = /^(?:hi|hello|hey|hiya|good (?:morning|afternoon|evening)|bonjour|bonsoir|salut|allô|allo)\b/u;
+/** Check-ins and connection trouble: "How are you?", "Can you hear me?", "Your voice is breaking up". */
+const SMALL_TALK = [
+  /\bhow are (you|things)( doing)?\b/u, /\bhow(?:'s| is) it going\b/u, /\bhow have you been\b/u, /\bnice to (meet|see) you\b/u,
+  /\b(can|do|could) you (hear|see) me\b/u, /\bcan you see my screen\b/u, /\bam i audible\b/u,
+  /\byour (voice|audio|sound|connection|mic|camera)( is| was)? (breaking|cutting|choppy|freezing|lagging|low|not)\b/u,
+  /\b(is )?your (internet|connection|network)( connection)? (is )?(ok|okay|fine|good|stable|working)\b/u,
+  /\bcomment (ça|ca) va\b/u, /\bcomment allez-vous\b/u, /\b(tu vas|vous allez) bien\b/u,
+  /\b(tu m'entends|vous m'entendez|on m'entend|tu me vois|vous me voyez|je vous entends|je t'entends)\b/u,
+];
+
+/**
+ * Whether `sentence` is only small talk: a greeting, "how are you", a
+ * sound or connection check. Nothing the interview asks you to answer.
+ */
+export function isSmallTalk(sentence: string): boolean {
+  const lower = sentence.toLowerCase().replace(/’/g, "'").trim();
+  const words = wordCount(lower);
+  if (words === 0 || words > SMALL_TALK_MAX_WORDS) return false;
+  if (GREETING.test(lower) && words <= 4) return true;
+  return SMALL_TALK.some((re) => re.test(lower));
+}
+
+/** Words that close the interview: "we'll get back to you", "the next steps", "bye". */
+const WRAP_UP = [
+  /\bget back to you\b/u, /\b(with|on|about) (the )?next steps\b/u, /\bnext steps? (will|would) be\b/u, /\bhiring manager\b/u,
+  /\bshare your (resume|cv|profile)\b/u, /\bthanks?( you)?( so much| very much)? for (your time|taking (the )?time)\b/u,
+  /\b(that's|that is|this is) (it|all) (from|on) my (end|side)\b/u, /\bfrom my end\b/u, /\b(good)?bye\b/u,
+  /\bhave a (good|great|nice|lovely) (day|evening|weekend|one)\b/u,
+  /\bau revoir\b/u, /\bbonne (journée|soirée|fin de journée)\b/u, /\bmerci (beaucoup |bien )?(pour|de) (votre|ton) temps\b/u,
+  /\bon (vous|te) (recontacte|recontactera|revient|reviendra)\b/u, /\bprochaines étapes\b/u, /\bc'est (tout|bon) (pour moi|de mon côté)\b/u,
+];
+
+/** Whether the turn closes the interview: what is in it is no question to answer. */
+export function wrapsUp(text: string): boolean {
+  const lower = text.toLowerCase().replace(/’/g, "'");
+  return WRAP_UP.some((re) => re.test(lower));
+}
+
+/** A question asked of you ("you", "your", "tu", "vous"), not a stray clause the transcriber split ("which he was still in"). */
+const ADDRESSES_YOU = /(^|[\s,'])(you|your|tu|t'|toi|ton|ta|tes|vous|votre|vos)(?=[\s'.,;:!?]|$)/u;
+
+/** Words a sentence after the question may have to hand you the turn ("Please go ahead."). */
+const HAND_OFF_MAX_WORDS = 6;
+
+/**
+ * The question of a turn that ends on a few short words handing you the turn
+ * ("…how many years have you been working in AI? Whatever. Yep. Go ahead."),
+ * with the question just before it when it asks in two sentences. Null when
+ * the turn doesn't end that way.
+ */
+function questionBeforeHandOff(sentences: string[]): string | null {
+  for (let i = sentences.length - 2; i >= Math.max(0, sentences.length - 5); i--) {
+    const after = sentences.slice(i + 1);
+    if (after.some((s) => wordCount(s) > HAND_OFF_MAX_WORDS || looksLikeQuestion(s))) return null;
+    const s = sentences[i];
+    if (!looksLikeQuestion(s) || isAnnouncement(s) || isSmallTalk(s)) continue;
+    const before = sentences[i - 1];
+    const joined = before && looksLikeQuestion(before) && !isSmallTalk(before) ? `${before} ${s}` : s;
+    return joined.slice(0, 600);
+  }
+  return null;
 }
 
 /**
@@ -317,9 +428,63 @@ export function draftRequest(question: string): string {
   return `${question}\n\n[The other person is still asking this question. Write only the start of the answer: the keywords line if you use one, then one or two short sentences the user can say right away. Stop there.]`;
 }
 
+/**
+ * Whether you have started reading the answer on screen out: it is then
+ * only added to, never rewritten, so you don't lose your place.
+ */
+const READING_WORDS = 2;
+/** Telling words of the answer (4 letters or more, or a figure) you must have said, in its order, to be reading it. */
+export const READING_MATCH = 2;
+/**
+ * An answer on screen this old (since it started) is no longer the one you
+ * read: what they say now gets an answer of its own, never one added to it.
+ */
+export const STALE_ANSWER_MS = 90_000;
+
+/**
+ * Whether the words you said (`spoken`, plain, in order) follow `answer`:
+ * you read it out (or say it in near words), not speak on your own ("Hello,
+ * do you hear me?", your own answer to another question).
+ */
+export function followsAnswer(answer: string, spoken: readonly string[]): boolean {
+  const words = plainWordList(withoutNotes(answer));
+  const pos = readPosition(words, spoken);
+  if (pos < 0) return false;
+  const said = new Set(spoken.map((w) => w.slice(0, 5)));
+  const matched = words.slice(0, pos + 1).filter((w) => (w.length >= 4 || /\d/u.test(w)) && said.has(w.slice(0, 5)));
+  return new Set(matched).size >= READING_MATCH;
+}
+
+/** Whether the answer on screen started too long ago to be the one you are reading. */
+function answerIsStale(): boolean {
+  const since = useStreamStore.getState().answerSince;
+  return since != null && Date.now() - since >= STALE_ANSWER_MS;
+}
+
+/**
+ * Whether you are reading the answer on screen out: you spoke since it
+ * started, and your words follow it. Speaking alone isn't reading.
+ */
+function youAreReading(): boolean {
+  const onScreen = useStreamStore.getState().currentContent;
+  if (!onScreen.trim() || answerIsStale()) return false;
+  if (wordsSaidSinceAnswer() < READING_WORDS && youQuiet()) return false;
+  return followsAnswer(onScreen, spokenWordsSinceAnswer());
+}
+
+/**
+ * What the other party says that is worth an addition: a hint of what they
+ * want is no mere feedback.
+ */
+const HINTS = `A hint of what they expect is something to add, even said as feedback or praise: advice or a criterion ("ajoute le contexte", "l'ampleur", "l'impact", "une leçon", "un chiffre", "plus concret"), an angle they announce (product, leadership, risk), an example they give. Write the addition that meets it exactly, with the user's real project and figures.`;
+
+/** Said instead of the rewrite when you are reading: only something to add, or nothing. */
+const NO_REDO = `The user is already reading the answer out: never rewrite it. ${HINTS} If what they said only acknowledges, praises or comments, with no hint and nothing new asked, reply with only ${NOTHING_MARK}; else write only what to add after it: one to three short lines, without repeating what is on screen, with no keywords line and no title. It continues the same thread as the answer on screen (the same project or reasoning, where its last sentence leads), opening with a link to it; never a paragraph on another subject.`;
+
 /** The request for the rest of a draft, once the question is complete. */
-export function continuationRequest(question: string, draft: string): string {
-  return `${question}\n\n[The other person has finished asking. The user's screen already shows the start of the answer, quoted below, written while the question was still being asked. Write only what comes next for the complete question: two or three short lines (or sentences, if the start tells a story), without repeating the start, with no keywords line and no title. Only if that start answers a different question or subject (a big gap between the idea understood at first and the complete question: for example it answers an earlier question, or only an announcement like "question suivante"), write ${REDO_MARK} alone on the first line, then the whole answer anew.]\n\nStart already on screen:\n"""\n${withoutNotes(draft).trim()}\n"""`;
+export function continuationRequest(question: string, draft: string, canRedo = true): string {
+  if (!canRedo) return `${question}\n\n[The other person has finished asking. The user's screen shows an answer, quoted below. ${NO_REDO}]\n\nAnswer already on screen:\n"""\n${withoutNotes(draft).trim()}\n"""`;
+  return `${question}\n\n[The other person has finished asking. The user's screen already shows the start of the answer, quoted below, written while the question was still being asked. Write only what comes next for the complete question: two or three short lines (or sentences, if the start tells a story), without repeating the start, with no keywords line and no title. It continues the same thread as the answer on screen (the same project or reasoning, where its last sentence leads), opening with a link to it; never a paragraph on another subject. Only if that start answers a different question or subject (a big gap between the idea understood at first and the complete question: for example it answers an earlier question, or only an announcement like "question suivante"), write ${REDO_MARK} alone on the first line, then the answer anew after its first sentence, which stays on screen as it is ("${firstSentence(withoutNotes(draft))}"): start right after it, following from it.]\n\nStart already on screen:\n"""\n${withoutNotes(draft).trim()}\n"""`;
 }
 
 /**
@@ -336,9 +501,10 @@ const FOLLOW_ON_MAX_SAID = 12;
  * keeps it (NOTHING_MARK), more adds to it, and only a clearly other
  * question rewrites it (REDO_MARK).
  */
-export function followOnRequest(said: string, onScreen: string, answeredFor?: string): string {
+export function followOnRequest(said: string, onScreen: string, answeredFor?: string, canRedo = true): string {
+  if (!canRedo) return `${said}\n\n[The other person said this after the answer on the user's screen (quoted below). ${NO_REDO}]\n\nAnswer already on screen:\n"""\n${withoutNotes(onScreen).trim()}\n"""`;
   const writtenFor = answeredFor?.trim() ? `for: "${answeredFor.trim()}"` : "for what they said before";
-  return `${said}\n\n[The other person said this after the answer on the user's screen (quoted below) was written ${writtenFor}. First check whether that answer answers what they just said. If it answers another question or subject (for example an earlier question, or only the announcement of this one), write ${REDO_MARK} alone on the first line, then the whole answer to what they just said. Else, if it asks nothing new (feedback, an acknowledgement, a repeat, the same question in other words), reply with only ${NOTHING_MARK}. Else, if it adds to the question or asks a little more, write only what comes next: one to three short lines, without repeating what is on screen, with no keywords line and no title.]\n\nAnswer already on screen:\n"""\n${withoutNotes(onScreen).trim()}\n"""`;
+  return `${said}\n\n[The other person said this after the answer on the user's screen (quoted below) was written ${writtenFor}. ${HINTS} If it asks nothing new and hints nothing (an acknowledgement, praise, a comment, a repeat, the same question in other words), reply with only ${NOTHING_MARK}. If it is a new question that answer doesn't answer (it answers an earlier question, or only the announcement of this one), write ${REDO_MARK} alone on the first line, then the answer to what they just asked after the first sentence on screen, which stays as it is ("${firstSentence(withoutNotes(onScreen))}"): start right after it, following from it. Else, if it adds to the question or asks a little more, write only what comes next: one to three short lines, without repeating what is on screen, with no keywords line and no title. It continues the same thread as the answer on screen (the same project or reasoning, where its last sentence leads), opening with a link to it; never a paragraph on another subject.]\n\nAnswer already on screen:\n"""\n${withoutNotes(onScreen).trim()}\n"""`;
 }
 
 /**
@@ -346,7 +512,7 @@ export function followOnRequest(said: string, onScreen: string, answeredFor?: st
  * only if something was asked of the user, else NOTHING_MARK alone.
  */
 export function unsureRequest(said: string): string {
-  return `${said}\n\n[This is what the other person just said; it may or may not ask the user something. If it asks the user anything to answer now (a question, a request to tell, explain, clarify, give more or conclude), answer it as usual. If it asks nothing (feedback, a comment, an acknowledgement, a thought not finished yet), reply with only ${NOTHING_MARK} and nothing else.]`;
+  return `${said}\n\n[This is what the other person just said; it may or may not ask the user something. If it asks the user anything to answer now (a question, a request to tell, explain, clarify, give more or conclude, a hint of what to add or which angle to take), answer it as usual. If it asks nothing (praise, a comment, an acknowledgement, a thought not finished yet), reply with only ${NOTHING_MARK} and nothing else.]`;
 }
 
 /** Whether the AI judges the other party's turns the rules don't see as questions. */
@@ -378,7 +544,16 @@ function answerToGoOn() {
   if (!ref) return null;
   const age = Date.now() - (ref.startedAt ?? 0);
   if (ref.draft) return age < DRAFT_KEEP_MS ? ref : null;
-  return age < FOLLOW_ON_MS && wordsSaidSinceAnswer() < FOLLOW_ON_MAX_SAID ? ref : null;
+  return age < FOLLOW_ON_MS && wordsSaidSinceAnswer() < FOLLOW_ON_MAX_SAID && !answerIsStale() ? ref : null;
+}
+
+/**
+ * The answer on screen to add to: the newest automatic one, else one you
+ * asked for (it has no automatic answer of its own).
+ */
+function onScreenAnswer(segmentId: string | undefined): AutoAnswerRef {
+  return useQuestionStore.getState().autoAnswer
+    ?? { requestId: "", segmentId: segmentId ?? "", question: "", early: false, startedAt: Date.now(), done: Promise.resolve() };
 }
 
 /**
@@ -389,11 +564,12 @@ function answerToGoOn() {
 function startDraft(question: string, segmentId: string) {
   const store = useQuestionStore.getState();
   if (answerRunning() || store.paused || isSpeakingAnswer()) return;
+  if (!youQuiet() && useStreamStore.getState().currentContent.trim()) return;
   // An answer for what they said just before is on screen: what they add now
   // goes on from it once they finish, it isn't replaced by a new draft.
   if (answerToGoOn()) return;
   const requestId = crypto.randomUUID();
-  const done = runUserAction(autoMode(question), draftRequest(question), { requestId }).catch(() => {
+  const done = runUserAction(autoMode(question), withPrepared(draftRequest(question), question), { requestId }).catch(() => {
     const now = useQuestionStore.getState();
     if (now.autoAnswer?.requestId === requestId) now.setAutoAnswer(null);
   });
@@ -402,11 +578,66 @@ function startDraft(question: string, segmentId: string) {
 }
 
 /**
+ * `request` with the prepared answer that fits `question`, if one does: the
+ * AI builds on it (its facts, figures, wording) where it fits, instead of it
+ * being shown apart.
+ */
+export function withPrepared(request: string, question: string): string {
+  // The chosen interview's prepared answers (and those for every interview).
+  const stories = activeStories(useStoryStore.getState());
+  const story = stories.length ? matchStory(question, stories) : null;
+  if (!story?.answer.trim()) return request;
+  return `${request}\n\n[A prepared answer the user wrote and validated fits this question. Build the answer on it where it fits what was asked: keep its project, facts, figures and wording, adapt the rest. Leave it aside if it doesn't fit.]\nPrepared answer "${story.title}":\n"""\n${story.answer.trim()}\n"""`;
+}
+
+/** How long a question answered automatically isn't answered again when it comes back. */
+export const ANSWERED_KEEP_MS = 180_000;
+
+/**
+ * Whether `question` was answered a moment ago: a transcriber that keeps
+ * the turn open sends it again glued to "Mhmm." or "Oui,", and the answer
+ * you are reading would be replaced by the same one.
+ */
+function answeredAlready(question: string): boolean {
+  const since = Date.now() - ANSWERED_KEEP_MS;
+  return useQuestionStore.getState().answeredQuestions.some((q) => q.at >= since && samePoint(q.text, question));
+}
+
+/** The longest a new answer waits for you to stop reading the one on screen. */
+export const READING_HOLD_MAX_MS = 30_000;
+const READING_HOLD_STEP_MS = 250;
+
+/**
+ * Waits while you are reading the answer on screen out (you spoke in the
+ * last moments): what the other party says meanwhile ("Mhmm", a relance)
+ * is answered once you stop, so the text you read never changes under you.
+ * At most READING_HOLD_MAX_MS.
+ */
+async function untilYouStopReading(): Promise<void> {
+  const until = Date.now() + READING_HOLD_MAX_MS;
+  while (!youQuiet() && youAreReading() && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, READING_HOLD_STEP_MS));
+  }
+}
+
+/**
  * Starts an automatic answer to `question` (a line's question), unless another
  * answer is running: then the question stays a card to click. After a draft
  * of it, the answer goes on from the draft instead of starting over.
  */
 async function startAutoAnswer(question: DetectedQuestion, segmentId: string | undefined, early: boolean, detail?: string) {
+  if (!youQuiet() && youAreReading()) {
+    logAutoAnswer("waitedForYou", detail);
+    await untilYouStopReading();
+  }
+  if (answeredAlready(question.text)) {
+    logAutoAnswer("alreadyAnswered", detail);
+    return;
+  }
+  // While you read an answer out, a turn the rules don't see as a question (a
+  // hint, "ajoute le contexte", a relance, a comment) never changes the text
+  // you read: the AI writes what to add after it for that, or nothing.
+  const addOnly = !!question.unsure && youAreReading();
   const judging = useQuestionStore.getState().autoAnswer;
   if (judging?.tentative && !question.unsure && stillJudging(judging.requestId)) {
     // The AI is still judging whether a line before asked anything: a clear
@@ -414,7 +645,13 @@ async function startAutoAnswer(question: DetectedQuestion, segmentId: string | u
     // leaves the screen as it was.
     await haltAutoAnswer(judging);
   }
-  const base = answerToGoOn();
+  // When you are reading, whatever its age or how much you said: the answer on screen.
+  const goOnFrom = answerToGoOn() ?? (addOnly ? onScreenAnswer(segmentId) : null);
+  // "Une autre situation ?": a new answer on another project, not more of the
+  // one on screen (a draft of this very question still goes on).
+  const another = asksForAnother(question.text) && !!goOnFrom && !goOnFrom.draft;
+  if (another && goOnFrom && useStreamStore.getState().isRunning(goOnFrom.requestId)) await haltAutoAnswer(goOnFrom);
+  const base = another ? null : goOnFrom;
   if (base && useStreamStore.getState().isRunning(base.requestId)) {
     // Still being written: let it finish (it is short), else stop it where it is, kept.
     await Promise.race([base.done, new Promise((resolve) => setTimeout(resolve, DRAFT_FINISH_WAIT_MS))]);
@@ -450,12 +687,18 @@ async function startAutoAnswer(question: DetectedQuestion, segmentId: string | u
   // rewrite it only if they asked something clearly else.
   // (Its text, even when it was stopped before it was kept in History.)
   const onScreen = base && !stream.error ? stream.currentContent : "";
+  // The same question again (a second "probably done" for it): already answered.
+  if (base && onScreen.trim() && !base.draft && samePoint(base.question, question.text)) return;
   if (base && onScreen.trim()) {
+    const canRedo = !youAreReading();
     stream.markContinuation(requestId);
-    const request = base.draft ? continuationRequest(question.text, onScreen) : followOnRequest(question.text, onScreen, base.question);
+    const request = base.draft
+      ? continuationRequest(question.text, onScreen, canRedo)
+      : followOnRequest(question.text, onScreen, base.question, canRedo);
     const done = settle(runUserAction(autoMode(question.text), request, { requestId }).catch(refused));
     // The window runs from the first answer: a long exchange gets fresh answers again.
-    if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, startedAt: base.startedAt, done });
+    if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, startedAt: base.startedAt, grows: base.grows, done });
+    if (base.draft) useQuestionStore.getState().noteAnswered(question.text);
     logAutoAnswer(base.draft ? "continued" : "followOn", detail);
     return;
   }
@@ -463,15 +706,19 @@ async function startAutoAnswer(question: DetectedQuestion, segmentId: string | u
   if (question.unsure) {
     // The AI judges: an answer if something was asked, else the screen stays.
     stream.markTentative(requestId);
-    const done = settle(runUserAction(autoMode(question.text), unsureRequest(question.text), { requestId }).catch(refused));
+    const done = settle(runUserAction(autoMode(question.text), withPrepared(unsureRequest(question.text), question.text), { requestId }).catch(refused));
     if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, tentative: true, startedAt: Date.now(), done });
     logAutoAnswer("unsure", detail);
     return;
   }
-  const done = runUserAction(autoMode(question.text), question.text, { requestId }).catch(refused);
+  useQuestionStore.getState().noteAnswered(question.text);
+  const done = runUserAction(autoMode(question.text), withPrepared(question.text, question.text), { requestId }).catch(refused);
   if (segmentId !== undefined) store.setAutoAnswer({ requestId, segmentId, question: question.text, early, startedAt: Date.now(), done });
   logAutoAnswer(early ? "early" : "answered", detail);
 }
+
+/** How many times an answer goes on from itself while the question grows. */
+export const MAX_GROWS = 2;
 
 /** Auto-Answer for a line that carries the provider's turn signal. */
 async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
@@ -499,6 +746,11 @@ async function onTurnSignal(seg: TranscriptSegment, signalAt: number) {
     return;
   }
   // The question grew after the early answer: it stays, and the answer goes on from it.
+  // A long question in several parts, with pauses: the answer goes on from
+  // what is on screen MAX_GROWS times at most, then waits for the end of the
+  // turn, so it doesn't pile up a part for each pause.
+  // Only for the same line: a question on a new line gets its early answer.
+  if (step.early && current && current.segmentId === seg.id && (current.grows ?? 0) >= MAX_GROWS) return;
   if (current && step.replaces) await keepToContinue(current);
   const q = { text: step.question, confidence: 0.9, timestamp_ms: seg.timestamp_ms, source: seg.speaker };
   await startAutoAnswer(q, seg.id, step.early, detail);
@@ -609,7 +861,7 @@ export function QuestionDetector() {
     const store = useQuestionStore.getState();
     if (autoAnswerRunning() && sameQuestion(store.autoAnswer?.question, question.text)) return;
     store.markAssisted(index);
-    runYourAction("Assist", question.text).catch((err) => {
+    runYourAction("Assist", withPrepared(question.text, question.text)).catch((err) => {
       // No answer came, so it stays a card to click.
       useQuestionStore.getState().holdBack(question.segmentId, question.text);
       showToast(String(err).includes(REFUSED) ? "Another answer is still running" : "Couldn't generate AI response", "error");

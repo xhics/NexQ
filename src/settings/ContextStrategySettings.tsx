@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { Advanced } from "./Advanced";
 import { useConfigStore } from "../stores/configStore";
 import { useRagStore } from "../stores/ragStore";
 import { useRagEvents } from "../hooks/useRagEvents";
@@ -545,6 +546,97 @@ export function ContextStrategySettings() {
 
       {contextStrategy === "local_rag" && (
         <>
+          {/* ── Index Status ── */}
+          <div className={`rounded-xl border bg-card/50 p-5 ${
+            indexStale ? "border-amber-500/40 ring-1 ring-amber-500/10" : "border-border/30"
+          }`}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold text-primary/80">Index Status</h3>
+              {indexStale && (
+                <div className="flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-meta font-medium text-amber-500">
+                  <AlertTriangle className="h-3 w-3" />
+                  Settings Changed — Rebuild Required
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
+                <span className="text-muted-foreground">Files indexed</span>
+                <p className="mt-0.5 text-sm font-medium text-foreground">
+                  {indexStatus?.indexed_files ?? 0} / {indexStatus?.total_files ?? 0}
+                </p>
+              </div>
+              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
+                <span className="text-muted-foreground">Total chunks</span>
+                <p className="mt-0.5 text-sm font-medium text-foreground">
+                  {indexStatus?.total_chunks ?? 0}
+                </p>
+              </div>
+              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
+                <span className="text-muted-foreground">Total tokens</span>
+                <p className="mt-0.5 text-sm font-medium text-foreground">
+                  {indexStatus?.total_tokens ? `~${Math.round(indexStatus.total_tokens / 1000)}k` : "0"}
+                </p>
+              </div>
+              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
+                <span className="text-muted-foreground">Last indexed</span>
+                <p className="mt-0.5 text-sm font-medium text-foreground truncate">
+                  {indexStatus?.last_indexed_at
+                    ? new Date(indexStatus.last_indexed_at).toLocaleString()
+                    : "Never"}
+                </p>
+              </div>
+            </div>
+
+            {isIndexing && indexProgress && (
+              <div className="mt-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{indexProgress.status}</span>
+                  <span>{indexProgress.filesDone}/{indexProgress.filesTotal} files</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-muted/40">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{
+                      width: indexProgress.filesTotal > 0
+                        ? `${Math.round((indexProgress.filesDone / indexProgress.filesTotal) * 100)}%`
+                        : "0%",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                onClick={handleRebuild}
+                disabled={isIndexing}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                  indexStale
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
+                    : "border-border/50 bg-background text-foreground hover:bg-accent"
+                }`}
+              >
+                {isIndexing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                {confirmRebuild ? "Confirm Rebuild" : indexStale ? "Rebuild Required" : hasIndex ? "Rebuild Index" : "Build Index"}
+              </button>
+              <button
+                onClick={handleClearIndex}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${
+                  confirmClear
+                    ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
+                    : "border-border/50 bg-background text-foreground hover:bg-accent"
+                }`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {confirmClear ? "Confirm Clear" : "Clear Index"}
+              </button>
+            </div>
+          </div>
+
+          {/* The search tuning and engine, folded: the index above is what matters day to day */}
+          <Advanced id="context-more" label="Advanced settings" hint="speed presets, embedding model, search, chunking">
           {/* ── Quick Presets ── */}
           <div className="rounded-xl border border-border/30 bg-card/50 p-4">
             <div className="flex items-center justify-between mb-3">
@@ -747,95 +839,6 @@ export function ContextStrategySettings() {
             {openHelp === "search_mode" && <div className="mt-3"><HelpPanel id="search_mode" /></div>}
           </div>
 
-          {/* ── Index Status ── */}
-          <div className={`rounded-xl border bg-card/50 p-5 ${
-            indexStale ? "border-amber-500/40 ring-1 ring-amber-500/10" : "border-border/30"
-          }`}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-primary/80">Index Status</h3>
-              {indexStale && (
-                <div className="flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-meta font-medium text-amber-500">
-                  <AlertTriangle className="h-3 w-3" />
-                  Settings Changed — Rebuild Required
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
-                <span className="text-muted-foreground">Files indexed</span>
-                <p className="mt-0.5 text-sm font-medium text-foreground">
-                  {indexStatus?.indexed_files ?? 0} / {indexStatus?.total_files ?? 0}
-                </p>
-              </div>
-              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
-                <span className="text-muted-foreground">Total chunks</span>
-                <p className="mt-0.5 text-sm font-medium text-foreground">
-                  {indexStatus?.total_chunks ?? 0}
-                </p>
-              </div>
-              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
-                <span className="text-muted-foreground">Total tokens</span>
-                <p className="mt-0.5 text-sm font-medium text-foreground">
-                  {indexStatus?.total_tokens ? `~${Math.round(indexStatus.total_tokens / 1000)}k` : "0"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-accent/20 px-3 py-2.5">
-                <span className="text-muted-foreground">Last indexed</span>
-                <p className="mt-0.5 text-sm font-medium text-foreground truncate">
-                  {indexStatus?.last_indexed_at
-                    ? new Date(indexStatus.last_indexed_at).toLocaleString()
-                    : "Never"}
-                </p>
-              </div>
-            </div>
-
-            {isIndexing && indexProgress && (
-              <div className="mt-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{indexProgress.status}</span>
-                  <span>{indexProgress.filesDone}/{indexProgress.filesTotal} files</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-muted/40">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{
-                      width: indexProgress.filesTotal > 0
-                        ? `${Math.round((indexProgress.filesDone / indexProgress.filesTotal) * 100)}%`
-                        : "0%",
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                onClick={handleRebuild}
-                disabled={isIndexing}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  indexStale
-                    ? "border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
-                    : "border-border/50 bg-background text-foreground hover:bg-accent"
-                }`}
-              >
-                {isIndexing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                {confirmRebuild ? "Confirm Rebuild" : indexStale ? "Rebuild Required" : hasIndex ? "Rebuild Index" : "Build Index"}
-              </button>
-              <button
-                onClick={handleClearIndex}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${
-                  confirmClear
-                    ? "border-destructive/50 bg-destructive/10 text-destructive hover:bg-destructive/20"
-                    : "border-border/50 bg-background text-foreground hover:bg-accent"
-                }`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {confirmClear ? "Confirm Clear" : "Clear Index"}
-              </button>
-            </div>
-          </div>
-
           {/* ── Advanced Settings ── */}
           <div className="rounded-xl border border-border/30 bg-card/50">
             <button
@@ -1003,11 +1006,12 @@ export function ContextStrategySettings() {
           <div className="rounded-xl border border-border/20 bg-accent/10 px-4 py-3">
             <p className="text-xs text-muted-foreground/70 leading-relaxed">
               <span className="font-semibold text-foreground/70">During meetings: </span>
-              The live transcript is sent as a rolling context window (configured in General settings),
+              The live transcript is sent as a rolling context window (set in AI Actions › Context Window),
               not stored in the RAG index. RAG retrieves the top-{localConfig.top_k} relevant chunks
               from your pre-indexed documents. Both are injected into the LLM prompt together.
             </p>
           </div>
+          </Advanced>
         </>
       )}
 

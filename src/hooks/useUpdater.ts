@@ -41,8 +41,6 @@ const STORE_NAME = "nexq-settings.json";
 const SKIPPED_VERSION_KEY = "skipped_version";
 const AUTO_UPDATE_KEY = "auto_update";
 
-const STARTUP_DELAY_MS = 10_000;
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 /** Windows that each run endMeetingFlow and hold part of the meeting's data. */
 const MEETING_WINDOWS = ["launcher", "overlay"];
@@ -52,7 +50,7 @@ export const MEETING_END_TIMEOUT_MS = 60_000;
 export const UPDATE_CHECK_LIMIT_MS = 8_000;
 export const UPDATE_DOWNLOAD_LIMIT_MS = 120_000;
 
-export const RELEASES_URL = "https://github.com/naxhq/NexQ/releases";
+export const RELEASES_URL = "https://github.com/xhics/NexQ/releases";
 
 export function releaseNotesUrl(version: string): string {
   return `${RELEASES_URL}/tag/v${version}`;
@@ -356,14 +354,11 @@ export function useUpdater(): void {
       }
     }).then(keep);
 
-    const startupTimer = setTimeout(() => checkForUpdates(), STARTUP_DELAY_MS);
-    const intervalId = setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS);
+    // No automatic check: updates come only from Settings → About → Check for updates.
 
     return () => {
       disposed = true;
       unlisteners.forEach((fn) => fn());
-      clearTimeout(startupTimer);
-      clearInterval(intervalId);
     };
   }, []);
 }

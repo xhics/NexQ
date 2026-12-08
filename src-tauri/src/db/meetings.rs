@@ -145,9 +145,13 @@ pub fn create_meeting(conn: &Connection, title: &str) -> Result<Meeting, Databas
     let id = Uuid::new_v4().to_string();
     let start_time = chrono::Utc::now().to_rfc3339();
 
+    // The meeting belongs to the active profile.
     conn.execute(
-        "INSERT INTO meetings (id, title, start_time, transcript, ai_interactions)
-         VALUES (?1, ?2, ?3, '[]', '[]')",
+        &format!(
+            "INSERT INTO meetings (id, title, start_time, transcript, ai_interactions, profile_id)
+             VALUES (?1, ?2, ?3, '[]', '[]', {})",
+            super::profiles::CURRENT_PROFILE
+        ),
         params![id, title, start_time],
     )?;
 
@@ -255,15 +259,18 @@ pub fn list_meetings(
     limit: u32,
     offset: u32,
 ) -> Result<Vec<MeetingSummary>, DatabaseError> {
-    let mut stmt = conn.prepare(
+    // The active profile's meetings only.
+    let mut stmt = conn.prepare(&format!(
         "SELECT m.id, m.title, m.start_time, m.end_time, m.duration_seconds,
                 (SELECT COUNT(*) FROM transcript_segments ts WHERE ts.meeting_id = m.id) AS segment_count,
                 CASE WHEN m.summary IS NOT NULL AND m.summary != '' THEN 1 ELSE 0 END AS has_summary,
                 m.audio_mode, m.ai_scenario
          FROM meetings m
+         WHERE m.profile_id = {}
          ORDER BY m.start_time DESC
          LIMIT ?1 OFFSET ?2",
-    )?;
+        super::profiles::CURRENT_PROFILE
+    ))?;
 
     let rows = stmt.query_map(params![limit, offset], |row| {
         Ok(MeetingSummary {
@@ -425,19 +432,22 @@ pub fn search_meetings(
 ) -> Result<Vec<MeetingSummary>, DatabaseError> {
     let search_pattern = format!("%{}%", query);
 
-    let mut stmt = conn.prepare(
+    // The active profile's meetings only.
+    let mut stmt = conn.prepare(&format!(
         "SELECT DISTINCT m.id, m.title, m.start_time, m.end_time, m.duration_seconds,
                 (SELECT COUNT(*) FROM transcript_segments ts WHERE ts.meeting_id = m.id) AS segment_count,
                 CASE WHEN m.summary IS NOT NULL AND m.summary != '' THEN 1 ELSE 0 END AS has_summary,
                 m.audio_mode, m.ai_scenario
          FROM meetings m
          LEFT JOIN transcript_segments ts ON ts.meeting_id = m.id
-         WHERE m.title LIKE ?1
+         WHERE m.profile_id = {}
+           AND (m.title LIKE ?1
             OR ts.text LIKE ?1
-            OR m.summary LIKE ?1
+            OR m.summary LIKE ?1)
          ORDER BY m.start_time DESC
          LIMIT 50",
-    )?;
+        super::profiles::CURRENT_PROFILE
+    ))?;
 
     let rows = stmt.query_map(params![search_pattern], |row| {
         Ok(MeetingSummary {

@@ -15,8 +15,10 @@ const boardReview = {
 
 const start = () => fireEvent.click(screen.getByRole("button", { name: "Start Meeting" }));
 
+/** The last meeting's setup: its scenario is the active one, chosen in one place. */
 function remember(scenario: AIScenario) {
   useConfigStore.setState({ rememberedMeetingSetup: { audioMode: "online", scenario } });
+  useScenarioStore.setState({ activeScenarioId: scenario });
 }
 
 beforeAll(() => {

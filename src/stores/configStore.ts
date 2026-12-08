@@ -290,6 +290,8 @@ interface ConfigState {
   showNotes: boolean;
   /** A new meeting opens straight in the compact answer box. */
   startCompact: boolean;
+  /** The calendar's secret iCal link: a meeting is named after the event on now. Empty: none. */
+  calendarUrl: string;
   /**
    * How live answers are laid out: "points" for a direct answer, "story" to
    * tell an experience or a scenario, "auto" for the AI to choose by question.
@@ -411,6 +413,7 @@ interface ConfigState {
   setSpeakAnswers: (on: boolean) => void;
   setShowNotes: (on: boolean) => void;
   setStartCompact: (on: boolean) => void;
+  setCalendarUrl: (url: string) => void;
   setAnswerStyle: (style: AnswerStyle) => void;
   setSpeechRate: (rate: number) => void;
   setContextScope: (scope: ContextScopeSetting) => void;
@@ -449,7 +452,7 @@ function followFallback(provider: string): void {
   state.setClaudeCliConfig({ ...cfg, fallback_provider: provider, fallback_model: model });
 }
 
-export const useConfigStore = create<ConfigState>((set) => ({
+export const useConfigStore = create<ConfigState>((set, get) => ({
   theme: "dark",
   sttProvider: "windows_native",
   sttLanguage: "en-US",
@@ -502,6 +505,7 @@ export const useConfigStore = create<ConfigState>((set) => ({
   speakAnswers: false,
   showNotes: true,
   startCompact: true,
+  calendarUrl: "",
   answerStyle: "auto" as AnswerStyle,
   speechRate: 1.15,
   contextScope: DEFAULT_CONTEXT_SCOPE,
@@ -551,8 +555,12 @@ export const useConfigStore = create<ConfigState>((set) => ({
     persistValue("sttProvider", provider);
   },
   setSTTLanguage: (language) => {
-    set({ sttLanguage: language });
+    // The one interview language: transcription (every provider, Groq's own
+    // config too), the AI's answers and the interview tools follow it.
+    const groqConfig = { ...get().groqConfig, language };
+    set({ sttLanguage: language, groqConfig });
     persistValue("sttLanguage", language);
+    persistValue("groqConfig", groqConfig);
     // Apply immediately to Rust backend
     import("../lib/ipc").then(({ setSTTLanguage: setBackendSTTLanguage }) =>
       setBackendSTTLanguage(language)
@@ -645,15 +653,32 @@ export const useConfigStore = create<ConfigState>((set) => ({
     persistValue("customLlmBaseUrl", baseUrl);
     persistValue("customLlmAuthType", authType);
   },
+  // The devices too: the meeting audio config holds them, these fields mirror it.
   setMicDeviceId: (id) => {
+    const mac = get().meetingAudioConfig;
+    if (mac) {
+      get().setMeetingAudioConfig({ ...mac, you: { ...mac.you, device_id: id ?? "default" } });
+      return;
+    }
     set({ micDeviceId: id });
     persistValue("micDeviceId", id);
   },
   setSystemDeviceId: (id) => {
+    const mac = get().meetingAudioConfig;
+    if (mac) {
+      get().setMeetingAudioConfig({ ...mac, them: { ...mac.them, device_id: id ?? "default" } });
+      return;
+    }
     set({ systemDeviceId: id });
     persistValue("systemDeviceId", id);
   },
   setRecordingEnabled: (enabled) => {
+    // One value: the meeting audio config holds it, this field mirrors it.
+    const mac = get().meetingAudioConfig;
+    if (mac) {
+      get().setMeetingAudioConfig({ ...mac, recording_enabled: enabled });
+      return;
+    }
     set({ recordingEnabled: enabled });
     persistValue("recordingEnabled", enabled);
   },
@@ -776,7 +801,9 @@ export const useConfigStore = create<ConfigState>((set) => ({
         .catch((e) => console.warn("[configStore] Failed to update Deepgram config:", e))
     );
   },
-  setGroqConfig: (config) => {
+  setGroqConfig: (incoming) => {
+    // Its language is the interview language (sttLanguage), set in one place.
+    const config = { ...incoming, language: get().sttLanguage };
     set({ groqConfig: config });
     persistValue("groqConfig", config);
     // Apply immediately to Rust backend
@@ -918,6 +945,10 @@ export const useConfigStore = create<ConfigState>((set) => ({
   setStartCompact: (on) => {
     set({ startCompact: on });
     persistValue("startCompact", on);
+  },
+  setCalendarUrl: (url) => {
+    set({ calendarUrl: url });
+    persistValue("calendarUrl", url);
   },
   setSpeechRate: (rate) => {
     set({ speechRate: rate });
@@ -1065,6 +1096,7 @@ export const useConfigStore = create<ConfigState>((set) => ({
       const speakAnswers = await store.get<boolean>("speakAnswers");
       const showNotes = await store.get<boolean>("showNotes");
       const startCompact = await store.get<boolean>("startCompact");
+      const calendarUrl = await store.get<string>("calendarUrl");
       const answerStyle = await store.get<AnswerStyle>("answerStyle");
       const speechRate = await store.get<number>("speechRate");
       const contextScope = await store.get<ContextScopeSetting>("contextScope");
@@ -1252,6 +1284,7 @@ export const useConfigStore = create<ConfigState>((set) => ({
         speakAnswers: speakAnswers ?? false,
         showNotes: showNotes ?? true,
         startCompact: startCompact ?? true,
+        calendarUrl: calendarUrl ?? "",
         answerStyle: answerStyle === "points" || answerStyle === "story" ? answerStyle : "auto",
         speechRate: speechRate ?? 1.15,
         contextScope: normalizeContextScope(contextScope),
@@ -1401,7 +1434,8 @@ export const useConfigStore = create<ConfigState>((set) => ({
       );
 
       // Sync persisted Groq config to Rust backend on startup.
-      const loadedGroqConfig = groqConfig ?? DEFAULT_GROQ_CONFIG;
+      // Its language is the interview language, set in one place.
+      const loadedGroqConfig = { ...(groqConfig ?? DEFAULT_GROQ_CONFIG), language: loadedSttLanguage };
       import("../lib/ipc").then(({ updateGroqConfig }) =>
         updateGroqConfig(loadedGroqConfig)
           .catch((e) => console.warn("[configStore] Failed to sync Groq config on load:", e))

@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { retryLastAnswer } from "../lib/autoAnswer";
 import { AnswerMarkdown } from "./CueLine";
-import { PreparedStory, usePreparedStory } from "./PreparedStory";
 import { useSaidSinceAnswer } from "../hooks/useSaidSinceAnswer";
 import { getModeLabel } from "../lib/utils";
 import type { AIResponse, StreamSource } from "../lib/types";
@@ -78,9 +77,8 @@ export function AIResponsePanel() {
   // Reading pace: the answer starts at the top and scrolls gently, instead
   // of jumping to the newest words.
   const readingSpeed = useConfigStore((s) => s.readingSpeed ?? 14);
-  const prepared = usePreparedStory();
   const said = useSaidSinceAnswer();
-  const reading = useReadingScroll(scrollRef, activeTab === "current" ? currentContent : "", `${activeTab}:${prepared.story?.id ?? ""}`, readingSpeed);
+  const reading = useReadingScroll(scrollRef, activeTab === "current" ? currentContent : "", activeTab, readingSpeed);
 
   // Switch to "current" tab when a new request starts
   useEffect(() => {
@@ -209,12 +207,6 @@ export function AIResponsePanel() {
         />
       )}
       <div ref={scrollRef} {...reading} className="absolute inset-0 overflow-y-auto" role="tabpanel" aria-label="AI response content">
-        {/* A prepared story for the question, at once, above the AI's answer */}
-        {activeTab === "current" && prepared.story && (
-          <div style={proseStyle}>
-            <PreparedStory story={prepared.story} fontSize={aiResponseFontSize} onHide={prepared.hide} said={said} />
-          </div>
-        )}
 
         {/* The AI didn't answer: say so, and offer to ask again. The tabs,
             History and the prepared story stay usable. */}

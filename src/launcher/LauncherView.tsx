@@ -1,4 +1,8 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import { InterviewPanel } from "./InterviewPanel";
+import { ProfileSwitcher } from "./ProfileSwitcher";
+import { isInterviewScenario } from "../stores/storyStore";
+import { useScenarioStore } from "../stores/scenarioStore";
 import { useMeetingStore } from "../stores/meetingStore";
 import { useConfigStore } from "../stores/configStore";
 import { useContextStore } from "../stores/contextStore";
@@ -94,6 +98,7 @@ export function LauncherView() {
 
   const contextStrategy = useConfigStore((s) => s.contextStrategy);
   const rememberedMeetingSetup = useConfigStore((s) => s.rememberedMeetingSetup);
+  const activeScenarioId = useScenarioStore((s) => s.activeScenarioId);
   const indexStatus = useRagStore((s) => s.indexStatus);
   const isIndexing = useRagStore((s) => s.isIndexing);
   const indexStale = useRagStore((s) => s.indexStale);
@@ -256,6 +261,8 @@ export function LauncherView() {
         <div className="flex items-center gap-2.5">
           <img src="/nexq-icon.png" alt="NexQ" className="h-7 w-7 rounded-lg" />
           <span className="text-sm font-bold tracking-tight text-foreground">NexQ</span>
+          {/* Who is using NexQ: each profile has its own CV, meetings and interviews */}
+          <ProfileSwitcher />
         </div>
 
         {/* Active meeting in header */}
@@ -390,7 +397,7 @@ export function LauncherView() {
                   </div>
                   <div className="text-meta font-normal text-white/50">
                     {rememberedMeetingSetup
-                      ? `${rememberedMeetingSetup.audioMode === "online" ? "Online" : "In-Person"} · ${rememberedMeetingSetup.scenario.replace("_", " ")}`
+                      ? `${rememberedMeetingSetup.audioMode === "online" ? "Online" : "In-Person"} · ${activeScenarioId.replace("_", " ")}`
                       : "Ctrl+M"
                     }
                   </div>
@@ -403,6 +410,9 @@ export function LauncherView() {
                 </div>
               )}
             </div>
+
+            {/* The interview the next meeting is for: its job and prepared answers */}
+            {isInterviewScenario(activeScenarioId) && <InterviewPanel />}
 
             {/* Section label */}
             <div className="dash-section-enter flex items-center gap-2 pt-1">

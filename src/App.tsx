@@ -108,6 +108,12 @@ function App() {
     loadRecentMeetings();
   }, [loadRecentMeetings]);
 
+  // The active profile (you, your partner…): its interviews, documents and
+  // meetings; every window follows a switch made in another.
+  useEffect(() => {
+    void import("./stores/profileStore").then(({ useProfileStore }) => useProfileStore.getState().load());
+  }, []);
+
   // Detect which Tauri window we're in ("launcher" or "overlay")
   const [windowLabel, setWindowLabel] = useState<string>("");
   useEffect(() => {

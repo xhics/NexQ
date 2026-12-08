@@ -2,12 +2,12 @@
 // Badges: always-ready=green, no model/key=red, downloaded-not-active=amber,
 //         cloud-key-stored=amber, cloud-tested=green.
 
+import { Advanced } from "./Advanced";
 import { useState, useEffect, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useConfigStore } from "../stores/configStore";
 import { STT_LANGUAGES, cartesiaSupportsLanguage } from "../lib/sttLanguages";
 import {
-  setSTTProvider,
   testSTTConnection,
   listLocalSTTEngines,
   deleteApiKey,
@@ -267,11 +267,11 @@ interface BadgeState { text: string; variant: BadgeVariant }
 
 export function STTSettings() {
   const sttProvider = useConfigStore((s) => s.sttProvider);
-  const setConfigSTTProvider = useConfigStore((s) => s.setSTTProvider);
+  /** Whether You or Them transcribes with `provider` (set in Audio & Devices). */
+  const usedBy = (provider: STTProviderType) =>
+    meetingAudioConfig ? meetingAudioConfig.you.stt_provider === provider || meetingAudioConfig.them.stt_provider === provider : sttProvider === provider;
   const meetingAudioConfig = useConfigStore((s) => s.meetingAudioConfig);
-  const setMeetingAudioConfig = useConfigStore((s) => s.setMeetingAudioConfig);
   const sttLanguage = useConfigStore((s) => s.sttLanguage);
-  const setSTTLanguage = useConfigStore((s) => s.setSTTLanguage);
   const activeWhisperModel = useConfigStore((s) => s.activeWhisperModel);
   // Persisted: providers whose key has been saved + tested successfully
   const verifiedCloudProviders = useConfigStore((s) => s.verifiedCloudProviders);
@@ -412,25 +412,15 @@ export function STTSettings() {
   // ── Handlers ──
 
   const handleProviderChange = useCallback(
-    async (provider: STTProviderType) => {
+    (provider: STTProviderType) => {
       setSelectedProvider(provider);
       setConnectionStatus("idle");
       setStatusMessage("");
-      try {
-        await setSTTProvider(provider);
-        setConfigSTTProvider(provider);
-        // Sync meetingAudioConfig so useAudioConfigSync hot-swaps the live capture.
-        if (meetingAudioConfig) {
-          setMeetingAudioConfig({
-            ...meetingAudioConfig,
-            you: { ...meetingAudioConfig.you, stt_provider: provider },
-          });
-        }
-      } catch (e) {
-        console.error("Failed to set STT provider:", e);
-      }
+      // Selected to set up (key, model, test) only: who uses which provider
+      // is chosen in one place, Audio & Devices (You / Them). The test takes
+      // the provider itself, so nothing in use changes here.
     },
-    [setConfigSTTProvider, meetingAudioConfig, setMeetingAudioConfig]
+    []
   );
 
   /** Save & Test: test key first, only persist on success. */
@@ -537,6 +527,10 @@ export function STTSettings() {
 
   return (
     <div className="space-y-6">
+      <p className="text-xs text-muted-foreground">
+        Pick a provider to set it up (key, model, test). Who transcribes with which provider is chosen in Audio &amp; Devices.
+      </p>
+
       {/* Provider Selection — grouped: Local then Cloud */}
       <div className="rounded-xl border border-border/30 bg-card/50 overflow-hidden">
         {/* Local Providers */}
@@ -554,7 +548,7 @@ export function STTSettings() {
                 key={p.value}
                 provider={p}
                 isSelected={selectedProvider === p.value}
-                isActive={sttProvider === p.value}
+                isActive={usedBy(p.value)}
                 badge={getBadgeState(p)}
                 onClick={() => handleProviderChange(p.value)}
               />
@@ -571,13 +565,13 @@ export function STTSettings() {
             <span className="text-xs font-semibold text-foreground">Cloud</span>
             <span className="ml-auto text-meta text-muted-foreground/60 font-medium uppercase tracking-wider">Requires API Key</span>
           </div>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {cloudProviders.map((p) => (
               <ProviderCard
                 key={p.value}
                 provider={p}
                 isSelected={selectedProvider === p.value}
-                isActive={sttProvider === p.value}
+                isActive={usedBy(p.value)}
                 badge={getBadgeState(p)}
                 onClick={() => handleProviderChange(p.value)}
               />
@@ -724,34 +718,25 @@ export function STTSettings() {
       )}
 
       {/* Universal Pause Detection */}
-      <PauseThresholdSetting />
 
-      {/* Deepgram Advanced Settings — shown when Deepgram is selected */}
-      {selectedProvider === "deepgram" && <DeepgramAdvancedSettings />}
-
-      {/* Groq Whisper Settings — shown when Groq is selected */}
-      {selectedProvider === "groq_whisper" && <GroqAdvancedSettings />}
-
-      {/* Whisper.cpp Dual-Pass Settings */}
-      {selectedProvider === "whisper_cpp" && <DualPassSettings />}
+      {/* The provider's own settings (model, presets, features), folded */}
+      {(selectedProvider === "deepgram" || selectedProvider === "groq_whisper" || selectedProvider === "whisper_cpp") && (
+        <Advanced id={`stt-${selectedProvider}`} label={`${currentProviderOption?.label ?? "Provider"} settings`} hint="model, presets, features">
+          {selectedProvider === "deepgram" && <DeepgramAdvancedSettings />}
+          {selectedProvider === "groq_whisper" && <GroqAdvancedSettings />}
+          {selectedProvider === "whisper_cpp" && <DualPassSettings />}
+        </Advanced>
+      )}
 
       {/* Language Selection */}
       <div className="rounded-xl border border-border/30 bg-card/50 p-5">
-        <h3 className="mb-3 text-sm font-semibold text-primary/80">
+        <h3 className="mb-1 text-sm font-semibold text-primary/80">
           Language
         </h3>
-        <select
-          value={sttLanguage}
-          onChange={(e) => setSTTLanguage(e.target.value)}
-          aria-label="STT language"
-          className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
-        >
-          {STT_LANGUAGES.map((lang) => (
-            <option key={lang.value} value={lang.value}>
-              {lang.label}
-            </option>
-          ))}
-        </select>
+        {/* Set in one place: Audio & Devices > Interview language. */}
+        <p className="text-xs text-muted-foreground">
+          {STT_LANGUAGES.find((l) => l.value === sttLanguage)?.label ?? sttLanguage}, the interview language. Change it in Audio &amp; Devices.
+        </p>
         {sttLanguage === "vi-VN" && selectedProvider === "parakeet_tdt" && (
           <p className="mt-2 text-xs text-warning">
             The included Parakeet models do not support Vietnamese. Choose a multilingual Whisper model, Deepgram Nova-3, or Azure Speech.
@@ -908,7 +893,7 @@ function ProviderIcon({ value, isSelected }: { value: STTProviderType; isSelecte
 
 // ── Universal Pause Threshold Setting ──
 
-function PauseThresholdSetting() {
+export function PauseThresholdSetting() {
   const pauseThresholdMs = useConfigStore((s) => s.pauseThresholdMs);
   const setPauseThresholdMs = useConfigStore((s) => s.setPauseThresholdMs);
 

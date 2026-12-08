@@ -1,6 +1,8 @@
 // Translation Settings — provider selector with API key management, language config, and behavior toggles.
 // Follows the STT/LLM settings pattern: provider grid, API key input, test connection, make active.
 
+import { Advanced } from "./Advanced";
+import { showToast } from "../stores/toastStore";
 import { useState, useEffect, useCallback } from "react";
 import { useTranslationStore } from "../stores/translationStore";
 import { useConfigStore } from "../stores/configStore";
@@ -29,7 +31,7 @@ import {
   Info,
 } from "lucide-react";
 import { OpusMtModelManager } from "./OpusMtModelManager";
-import { listOpusMtModels } from "../lib/ipc";
+import { activateOpusMtModel, listOpusMtModels } from "../lib/ipc";
 import type { OpusMtModelStatus } from "../lib/types";
 
 // ── Provider definitions ──
@@ -465,19 +467,36 @@ export function TranslationSettings() {
     } catch { /* ignore */ }
   }, [selectedProvider, apiKey, azureRegion, currentProviderOption, setStoreProvider]);
 
+  // ── OPUS-MT: one model per language pair, chosen by the languages ──
+  const opusPairs = provider === "opus-mt" && opusMtModels.some((m) => m.is_downloaded);
+  /** The source languages a downloaded model translates into the target. */
+  const opusSources = opusMtModels
+    .filter((m) => m.is_downloaded && m.definition.target_lang === targetLang)
+    .map((m) => ({ code: m.definition.source_lang, name: m.definition.source_name }));
+  /** Activates the downloaded model for this pair (or for the target, from any source). */
+  const pickOpusPair = (source: string, target: string) => {
+    const ready = opusMtModels.filter((m) => m.is_downloaded && m.definition.target_lang === target);
+    const model = ready.find((m) => m.definition.source_lang === source) ?? ready[0];
+    if (!model) return;
+    setTargetLang(model.definition.target_lang);
+    setSourceLang(model.definition.source_lang);
+    if (model.is_active) return;
+    activateOpusMtModel(model.definition.model_id)
+      .then(() => refreshOpusMtModels())
+      .catch((err) => showToast(`Activation failed: ${err}`, "error"));
+  };
+
   // ── Language list for dropdowns ──
   // Always use the comprehensive default list as the base.
   // If the provider returned additional languages not in the defaults, merge them in.
 
   const languageOptions = (() => {
-    // When OPUS-MT is active, only show the active model's target language
-    if (provider === "opus-mt" && opusMtModels.length > 0) {
-      const activeModel = opusMtModels.find((m) => m.is_active);
-      if (activeModel) {
-        const code = activeModel.definition.target_lang;
-        const match = DEFAULT_TARGET_LANGUAGES.find((l) => l.code === code);
-        return match ? [match] : [{ code, name: activeModel.definition.target_name }];
-      }
+    // With OPUS-MT, the languages of the downloaded models: picking one
+    // activates its model (the languages are chosen here, in one place).
+    if (provider === "opus-mt" && opusMtModels.some((m) => m.is_downloaded)) {
+      const seen = new Map<string, string>();
+      for (const m of opusMtModels) if (m.is_downloaded) seen.set(m.definition.target_lang, m.definition.target_name);
+      return [...seen].map(([code, name]) => DEFAULT_TARGET_LANGUAGES.find((l) => l.code === code) ?? { code, name });
     }
 
     const base = [...DEFAULT_TARGET_LANGUAGES];
@@ -822,7 +841,7 @@ export function TranslationSettings() {
                 <label className="mb-1.5 block text-xs font-medium text-foreground">Target Language</label>
                 <select
                   value={targetLang}
-                  onChange={(e) => setTargetLang(e.target.value)}
+                  onChange={(e) => (opusPairs ? pickOpusPair(sourceLang, e.target.value) : setTargetLang(e.target.value))}
                   className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20 cursor-pointer"
                 >
                   {languageOptions.map((lang) => (
@@ -835,15 +854,16 @@ export function TranslationSettings() {
                   Translate transcripts into this language
                 </p>
               </div>
+              <Advanced id="translation-source" inline label="Source language" hint="auto-detected by default">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-foreground">Source Language</label>
                 <select
                   value={sourceLang}
-                  onChange={(e) => setSourceLang(e.target.value)}
+                  onChange={(e) => (opusPairs ? pickOpusPair(e.target.value, targetLang) : setSourceLang(e.target.value))}
                   className="w-full rounded-lg border border-border/50 bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20 cursor-pointer"
                 >
-                  <option value="auto">Auto-detect (recommended)</option>
-                  {languageOptions.map((lang) => (
+                  {!opusPairs && <option value="auto">Auto-detect (recommended)</option>}
+                  {(opusPairs ? opusSources : languageOptions).map((lang) => (
                     <option key={lang.code} value={lang.code}>
                       {lang.name}
                     </option>
@@ -853,9 +873,11 @@ export function TranslationSettings() {
                   Detect source language automatically or set explicitly
                 </p>
               </div>
+              </Advanced>
             </div>
           </div>
 
+          <Advanced id="translation-behavior" label="Behavior" hint="select-to-translate, past meetings, cache">
           {/* ── Behavior Toggles ── */}
           <div className="rounded-xl border border-border/30 bg-card/50 p-4">
             <h3 className="mb-3 text-sm font-semibold text-primary/80">Behavior</h3>
@@ -885,6 +907,7 @@ export function TranslationSettings() {
               />
             </div>
           </div>
+          </Advanced>
         </div>
       </div>
     </div>

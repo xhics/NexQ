@@ -58,6 +58,12 @@ export const useScenarioStore = create<ScenarioState>((set, get) => ({
   setActiveScenario: (id) => {
     set({ activeScenarioId: id });
     persistValue("activeScenarioId", id);
+    // One choice: a call NexQ detects also starts as the active scenario.
+    void import("./configStore").then(({ useConfigStore }) => {
+      const config = useConfigStore.getState();
+      const detection = config.meetingDetection;
+      if (detection && detection.default_scenario !== id) config.setMeetingDetection({ ...detection, default_scenario: id });
+    }).catch(() => {});
   },
 
   getActiveTemplate: () => {

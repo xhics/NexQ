@@ -1,4 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
+import { interviewName, isInterviewScenario, useStoryStore } from "../stores/storyStore";
+import { calendarEventNow, interviewForEvent, type CalendarEvent } from "../lib/calendar";
+
+/** "09:30", in the user's own clock. */
+const timeOf = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** The interview picker's "new" choice. */
+const NEW_INTERVIEW = "__new__";
 import { PreflightCheck } from "./PreflightCheck";
 import { useConfigStore } from "../stores/configStore";
 import { setRecordingEnabled } from "../lib/ipc";
@@ -32,12 +40,40 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
   const [audioMode, setAudioMode] = useState<AudioMode>(
     rememberedSetup?.audioMode ?? "online"
   );
-  const [pickedScenario, setScenario] = useState<AIScenario>(
-    rememberedSetup?.scenario ?? "team_meeting"
-  );
+  // The scenario is chosen in one place: the active one (Settings > AI
+  // Scenarios, or the last meeting's); picking another here makes it active.
+  const activeScenarioId = useScenarioStore((s) => s.activeScenarioId);
+  const [pickedScenario, setScenario] = useState<AIScenario>(activeScenarioId);
   const scenarios = useMeetingScenarios();
   const scenario = useScenarioStore((s) => s.resolveScenario(pickedScenario));
   const scenarioName = scenarios.find((s) => s.id === scenario)?.name ?? scenario;
+  // The interview (job) this meeting is for, when the scenario is an interview.
+  const forInterview = isInterviewScenario(scenario, scenarioName);
+  const interviews = useStoryStore((s) => s.interviews);
+  const activeInterviewId = useStoryStore((s) => s.activeInterviewId);
+  const [pickedInterview, setPickedInterview] = useState<string | null>(activeInterviewId);
+  // The calendar event on now: the meeting is named after it, and the
+  // interview it names (by company or role) is picked.
+  const [event, setEvent] = useState<CalendarEvent | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void (async () => {
+      await useStoryStore.getState().load();
+      if (cancelled) return;
+      setPickedInterview(useStoryStore.getState().activeInterviewId);
+      const now = await calendarEventNow();
+      if (cancelled) return;
+      setEvent(now);
+      const match = now ? interviewForEvent(now, useStoryStore.getState().interviews) : null;
+      if (match) setPickedInterview(match.id);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+  const picked = interviews.find((i) => i.id === pickedInterview);
+  const pickedName = picked ? interviewName(picked) : null;
   const [remember, setRemember] = useState(rememberedSetup !== null);
   const [showScenarioPicker, setShowScenarioPicker] = useState(false);
   // When remembered setup exists, start in compact view; user can expand
@@ -50,7 +86,7 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
     if (!open) return;
     const hasRemembered = rememberedSetup !== null;
     setAudioMode(rememberedSetup?.audioMode ?? "online");
-    setScenario(rememberedSetup?.scenario ?? "team_meeting");
+    setScenario(useScenarioStore.getState().activeScenarioId);
     setRemember(hasRemembered);
     setIsExpanded(!hasRemembered);
     setShowScenarioPicker(false);
@@ -74,6 +110,8 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
   );
 
   const handleStart = useCallback(() => {
+    // The interview chosen here is the one this meeting (and the next) is for.
+    if (forInterview) useStoryStore.getState().setActiveInterview(pickedInterview);
     if (remember) {
       setRememberedMeetingSetup({ audioMode, scenario });
     } else {
@@ -81,7 +119,7 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
       setRememberedMeetingSetup(null);
     }
     onStart(audioMode, scenario);
-  }, [audioMode, scenario, remember, setRememberedMeetingSetup, onStart]);
+  }, [audioMode, scenario, remember, setRememberedMeetingSetup, onStart, forInterview, pickedInterview]);
 
   const handleForget = useCallback(() => {
     setRememberedMeetingSetup(null);
@@ -121,7 +159,9 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
             <div>
               <h2 className="text-sm font-semibold text-foreground">Start Meeting</h2>
               <p className="text-[11px] text-muted-foreground/60 leading-tight">
-                Configure audio mode and scenario
+                {event
+                  ? `From your calendar: ${event.title} · ${timeOf(event.start)}–${timeOf(event.end)}`
+                  : "Configure audio mode and scenario"}
               </p>
             </div>
           </div>
@@ -168,6 +208,11 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
                 <span className="rounded-full border border-border/30 bg-accent/20 px-2.5 py-1 text-xs font-medium text-foreground/80">
                   {scenarioName}
                 </span>
+                {forInterview && pickedName && (
+                  <span className="max-w-[180px] truncate rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary/90" title={pickedName}>
+                    {pickedName}
+                  </span>
+                )}
                 {/* REC badge */}
                 {recordingEnabled && (
                   <span className="flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive ring-1 ring-destructive/20">
@@ -330,6 +375,38 @@ export function MeetingSetupModal({ open, onStart, onCancel }: MeetingSetupModal
                 )}
               </div>
             </div>
+
+            {/* ── Interview: the job this meeting is for (an interview scenario only) ── */}
+            {forInterview && (
+              <div>
+                <p className="mb-2 text-meta font-semibold uppercase tracking-wider text-muted-foreground/60">
+                  Interview
+                </p>
+                <select
+                  aria-label="Interview"
+                  value={pickedInterview ?? ""}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_INTERVIEW) {
+                      setPickedInterview(useStoryStore.getState().addInterview().id);
+                    } else {
+                      setPickedInterview(e.target.value || null);
+                    }
+                  }}
+                  className="w-full cursor-pointer rounded-xl border border-border/30 bg-secondary/10 px-3.5 py-2.5 text-sm font-medium text-foreground focus:border-primary focus:outline-none"
+                >
+                  {!pickedInterview && <option value="">No interview chosen</option>}
+                  {interviews.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {interviewName(i)}
+                    </option>
+                  ))}
+                  <option value={NEW_INTERVIEW}>+ New interview…</option>
+                </select>
+                <p className="mt-1.5 text-[11px] text-muted-foreground/70">
+                  Its job offer and prepared answers are used for this meeting. Edit them in the Interview panel.
+                </p>
+              </div>
+            )}
 
             {/* ── Recording Toggle ── */}
             <div className={`flex items-center justify-between rounded-xl border p-3 transition-all duration-150 ${

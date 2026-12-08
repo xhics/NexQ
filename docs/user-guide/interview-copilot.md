@@ -34,7 +34,7 @@ Open Settings > LLM and configure one of these:
 
 ![AI Scenarios settings panel](../../website/public/screenshots/Setting/Setting-AI%20Scenarios.png)
 
-In NexQ Settings, select the **Interview** scenario. This configures the AI prompts to focus on interview-specific assistance: follow-up suggestions, answer framing, and conversational guidance.
+In **Settings > AI Actions > Scenarios**, select the **Interview** scenario, and set the **Interview language** in Settings > Audio & Devices. This configures the AI prompts to focus on interview-specific assistance: follow-up suggestions, answer framing, and conversational guidance.
 
 ### 4. Load Your Resume and Job Description
 
@@ -50,9 +50,11 @@ See [Using Context Intelligence (RAG)](rag-context.md) for more details on docum
 
 ### Prepared answers
 
-In **Settings > Prepared Answers**, paste the job offer in **The job applied for** and click **Aim every answer at this job**: it goes into the AI's instructions (Settings > AI Actions), so every live answer shows how you fit that role. Then click **Write stories from my CV**, aimed at the same offer. NexQ writes about ten STAR stories (situation, task, action, result) from your documents, each with the questions it answers and keywords to glance at. Review and correct them before the interview: they say only what you validated.
+Each interview has its own card, since each is for a different job. With the Interview scenario, the main window shows an **Interview** panel: click **New**, fill in the company, the role and the job offer. Every answer in that interview shows how you fit that job. Then open **Prepared answers** and click **Write answers from my CV**: NexQ writes about ten STAR stories (situation, task, action, result) from your documents, aimed at that offer, each with the questions it answers and keywords to glance at. Review and correct them before the interview: they say only what you validated. Your CV and other documents, your style and your instructions are shared by every interview.
 
-During the meeting, when a question matches a story, the story shows at once above the AI's answer, before the AI has written anything. Close it with its × if it doesn't fit. Stories are found by their words and, when Ollama runs, by meaning too: "Parle-moi d'un ratage" finds your story about a failure.
+When you start a meeting, the Start Meeting window lets you pick the interview it is for (or create one). Only that interview's job offer and prepared answers are used.
+
+During the meeting, when a question matches a story by its words, the story isn't shown apart: it goes to the AI with the question, and the answer is built on it (its project, facts, figures and wording) where it fits what was asked.
 
 **Your style**: rewrite a few stories the way you would say them, then click **Learn it from my edits**. NexQ compares its versions with yours and proposes general rules (tone, *tu* or *vous*, length, figures). Review them, then **Use these rules**: they go into the AI's instructions for every answer, in a block you can change or remove in Settings > AI Actions.
 
@@ -121,7 +123,7 @@ Auto-Answer can also answer **whenever the interviewer stops talking**, not only
 
 1. Press `Ctrl+M` twice to end the meeting (or **End**, then **Confirm end**)
 2. **Review the full transcript** in the Launcher -- every word from both sides is saved
-3. Open the meeting's **Debrief** tab: each question, what you answered, the feedback you got, what to improve and a better answer. **Keep as a prepared answer** adds it to Settings > Prepared Answers for next time
+3. Open the meeting's **Debrief** tab: each question, what you answered, the feedback you got, what to improve and a better answer. **Keep as a prepared answer** adds it to the current interview's prepared answers for next time
 4. Check the **AI Call Log** sidebar for all AI suggestions that were generated during the session
 5. **Export or copy** the transcript for your notes or follow-up preparation
 6. The meeting summary includes key discussion points, questions asked, and action items

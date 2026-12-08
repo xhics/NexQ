@@ -15,6 +15,70 @@ const shown = (s: { text: string; pending_text?: string }) => s.pending_text?.tr
 
 /** How many words you have said since the current answer started. */
 let spokenCount = 0;
+/** Those words, plain (lower case, no accents), in the order you said them. */
+let spokenList: readonly string[] = [];
+
+/** The words you have said since the answer on screen started, plain, in order. */
+export function spokenWordsSinceAnswer(): readonly string[] {
+  return spokenList;
+}
+
+/** `text`'s words, plain: lower case, no accents, split at anything not a letter or digit ("l'usage" gives "l", "usage"). */
+export function plainWordList(text: string): string[] {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/** Words that tell where you are: "de", "la", "et" are everywhere, "gouvernance" or "17" isn't. */
+const telling = (w: string) => w.length >= 4 || /\d/u.test(w);
+/** The same word, with another ending too ("standard", "standards"; "mesure", "mesurer"). */
+const sameWord = (a: string | undefined, b: string) => a !== undefined && (a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5)));
+
+/** How far ahead of where you are the next word you say is looked for. */
+const READ_WINDOW = 14;
+/** A match further ahead than this is a jump: the word you say next must follow it too. */
+const READ_JUMP = 5;
+/** After this many of your words found nowhere near, look further ahead (you skipped a part). */
+const READ_LOST = 4;
+const READ_FAR = 60;
+
+/**
+ * Where you are in `answer` (its words, plain), from the words you said
+ * (`spoken`, plain, in order): the index of the last answer word you said,
+ * -1 before the first. Each word you say is looked for a little ahead of
+ * where you are, so "euh", repeats ("je, je recadre") and words of your own
+ * don't move you on; a word further ahead counts only if the next one you
+ * say follows it too, so a word that comes back later in the text doesn't
+ * throw you ahead.
+ */
+export function readPosition(answer: readonly string[], spoken: readonly string[]): number {
+  const said = spoken.filter(telling);
+  let pos = -1;
+  let lost = 0;
+  // A jump holds when the word you say next comes right after it, or the
+  // one you said before comes right before it: two words in a row agree.
+  const follows = (j: number, next: string | undefined) =>
+    next !== undefined && answer.slice(j + 1, j + 2 + READ_JUMP).some((w) => sameWord(w, next));
+  const precedes = (j: number, prev: string | undefined) =>
+    prev !== undefined && answer.slice(Math.max(pos + 1, j - 1 - READ_JUMP), j).some((w) => sameWord(w, prev));
+  for (let i = 0; i < said.length; i++) {
+    const w = said[i];
+    let found = -1;
+    const end = Math.min(answer.length, pos + 1 + (lost >= READ_LOST ? READ_FAR : READ_WINDOW));
+    for (let j = pos + 1; j < end; j++) {
+      if (!sameWord(answer[j], w)) continue;
+      if (j - pos > READ_JUMP && !follows(j, said[i + 1]) && !precedes(j, said[i - 1])) continue;
+      found = j;
+      break;
+    }
+    if (found >= 0) {
+      pos = found;
+      lost = 0;
+    } else {
+      lost++;
+    }
+  }
+  return pos;
+}
 
 /** How many words (any, not only content words) you have said since the answer on screen started. */
 export function wordsSaidSinceAnswer(): number {
@@ -53,6 +117,7 @@ export function useSaidSinceAnswer(): Set<string> {
       if (text === lastText) return;
       lastText = text;
       spokenCount = text.split(/\s+/u).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+      spokenList = plainWordList(text);
       setSaid(contentWords(text));
     };
     const a = useStreamStore.subscribe(update);

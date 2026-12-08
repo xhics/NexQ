@@ -3,7 +3,7 @@ import { useStreamStore } from "../stores/streamStore";
 import { useConfigStore } from "../stores/configStore";
 import { logToFile } from "../lib/logger";
 import { useQuestionStore } from "../stores/questionStore";
-import { useStoryStore } from "../stores/storyStore";
+import { activeStories, useStoryStore } from "../stores/storyStore";
 import { findStory } from "../stores/storyMeaning";
 import { EssentialReader, essentialSpeech } from "../lib/essentialSpeech";
 import { withoutNotes } from "../lib/answerNotes";
@@ -13,6 +13,8 @@ import { withoutNotes } from "../lib/answerNotes";
  * the voice plays on the output NexQ also records for the other party.
  */
 const ECHO_TAIL_MS = 1500;
+/** Prepared stories are read on their own only when they were shown apart; they now go into the AI's answer. */
+const SPEAK_STORIES = false;
 let speakingUntil = 0;
 let speaking = false;
 /** The system capture leaves NexQ's sound out (Windows process loopback): no echo to guard against. */
@@ -176,7 +178,8 @@ export function useLiveSpeech(): void {
     const onQuestion = async (question: string) => {
       if (!question || useQuestionStore.getState().paused) return;
       // By its words at once, else by meaning (a few tens of ms with Ollama).
-      const story = await findStory(question, useStoryStore.getState().stories);
+      // Prepared stories go into the AI's answer now: that answer is read.
+      const story = SPEAK_STORIES ? await findStory(question, activeStories(useStoryStore.getState())) : null;
       if (question !== lastQuestion) return; // a newer question came meanwhile
       if (!story) {
         storyQuestion = null;

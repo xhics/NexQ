@@ -42,6 +42,9 @@ pub struct ActiveScenario {
     pub summary_prompt: String,
     pub question_detection_prompt: String,
     pub speaker_context: String,
+    /// The interview this meeting is for: the job applied for (set at its
+    /// start from the chosen interview; empty for other meetings).
+    pub interview_context: String,
 }
 
 impl Default for ActiveScenario {
@@ -50,6 +53,7 @@ impl Default for ActiveScenario {
             system_prompt: String::new(),
             summary_prompt: String::new(),
             question_detection_prompt: String::new(),
+            interview_context: String::new(),
             speaker_context: String::new(),
         }
     }

@@ -14,6 +14,24 @@ The General settings panel controls app-wide behavior and preferences. Here you 
 - **Update preferences** -- NexQ downloads updates quietly in the background and shows an "Update ready" button in the footer. Click it to see what's new and install when convenient, or it installs when you quit (never during a meeting). You always get the newest version, even if several came out since your last update. Turn this off under Settings > About > Automatic updates
 - **Data management** -- storage location and cleanup options
 
+### Profiles
+
+Several people can use NexQ on one computer. Click the profile name next to **NexQ** at the top of the main window to switch, rename a profile, or add one (**New profile**).
+
+- **Each profile has its own:** CV and documents (and their search index), meetings, interviews and prepared answers, AI instructions and learnt style, interview language and calendar link.
+- **Shared by everyone:** API keys, LLM and STT providers, audio devices, hotkeys and appearance.
+
+Everything you had before profiles is in the first profile, "Me" (rename it as you like). A new profile starts empty: add its CV in the main window. You can't switch during a meeting.
+
+### Calendar
+
+Paste your calendar's secret iCal link under **Settings > General > Calendar**:
+
+- **Google Calendar**: calendar settings > "Secret address in iCal format".
+- **Outlook / Microsoft 365**: Settings > Calendar > Shared calendars > Publish, then copy the ICS link.
+
+Click **Test** to see the next events. A meeting you start is then named after the event on now, or starting within 10 minutes, instead of "Meeting <date>". A detected call's prompt is named the same way. For an interview, the Start Meeting window picks the interview card whose company (or role) the event names. NexQ only reads the link, and a meeting never waits more than 3 seconds for it. One-off events and daily or weekly repeats are understood.
+
 ## Speech-to-Text (STT) Providers
 
 ![STT Providers settings panel](../../website/public/screenshots/Setting/Setting-STT%20Providers.png)
@@ -159,6 +177,14 @@ Keys are scoped to your Windows user account and persist across app updates.
 
 See the [Audio Setup Guide](audio-setup.md) for a comprehensive guide to audio configuration, including device selection, WASAPI loopback details, and troubleshooting common audio issues.
 
+### Interview language
+
+The **Interview language** picker, at the top of Audio & Devices, is the only language setting. Transcription (every provider), the AI's answers, prepared answers, the interview debrief, practice scoring and the voice that reads answers all follow it. Translation keeps its own target language.
+
+### Who transcribes with which provider
+
+Each side ("You" and "Them") picks its speech-to-text provider here. **Settings > STT Providers** is only where each provider is set up (key, model, test); picking a card there doesn't change who uses it.
+
 ### Microphone ("You")
 
 Select the input device used for capturing your voice. The device picker shows all available input devices with a live audio level meter for verification.
@@ -211,51 +237,37 @@ The AI Actions panel configures how NexQ's AI assistance behaves during meetings
 
 ![AI Scenarios settings panel](../../website/public/screenshots/Setting/Setting-AI%20Scenarios.png)
 
-AI Scenarios let you switch between pre-configured prompt profiles optimized for different use cases. Each scenario tunes the AI's behavior, tone, and focus:
+Scenarios are a section at the bottom of **Settings > AI Actions**. A scenario sets the meeting's context, how its summary is written and how questions are detected:
 
-- **Interview** -- focuses on answer framing, follow-up suggestions, and conversational guidance tailored to job interviews
-- **Lecture** -- emphasizes summarization, key concept extraction, and study-relevant assistance
-- **Meeting** -- provides general meeting assistance with action items, decisions tracking, and discussion summaries
-- **Custom** -- create your own scenario with custom system prompts and behavior settings
+- **Interview** -- interview questions, answers and follow-ups
+- **Lecture** -- summarization and key concepts
+- **Meeting** -- action items, decisions and discussion summaries
+- **Custom** -- your own scenario, with its own prompts
 
-Select a scenario in Settings before starting a meeting to get the most relevant AI assistance.
+How each answer is written is set in one place: AI Actions (the action's prompt, the response style and your instructions). The active scenario is also what the meeting setup and a detected call start as.
 
 ## Confidence Display
 
-![Confidence display settings panel](../../website/public/screenshots/Setting/Setting-Confidence.png)
+Part of **Settings > Audio & Devices**, at the bottom. Configure:
 
-The Confidence settings control how NexQ displays transcription confidence indicators. Configure:
-
-- **Confidence threshold** -- set the minimum confidence level for displaying transcribed text
-- **Visual indicators** -- toggle color-coded confidence highlighting on transcript segments
-- **Low-confidence handling** -- choose how to display uncertain transcriptions (dim, strikethrough, or hide)
-
-Higher confidence thresholds filter out uncertain transcriptions, giving you a cleaner transcript at the cost of potentially missing some words.
+- **Highlight low confidence** -- mark words the transcriber was unsure of in amber
+- **Confidence threshold** -- words below this score are highlighted
 
 ## Hotkeys
 
 ![Hotkey settings panel](../../website/public/screenshots/Setting/Setting-Hotkey.png)
 
-The Hotkey settings let you customize keyboard shortcuts for NexQ's core actions. Configure:
+**Settings > Hotkeys** lists every keyboard shortcut in one place:
 
-- **Global shortcuts** -- system-wide shortcuts that work even when NexQ is not focused (e.g., start/stop meeting, toggle overlay)
-- **Meeting shortcuts** -- shortcuts active during meetings for AI actions
-- **Custom key bindings** -- remap any action to your preferred key combination
+- **Your shortcuts** -- the two you can change: hide from screen share, and Assist from any app
+- **Built in** -- start/end meeting, show/hide the overlay, open settings, mute, and the other fixed shortcuts
+- **In the overlay** -- `Space`, the number keys and `Esc`, while the overlay has focus
 
-See [Keyboard Shortcuts](keyboard-shortcuts.md) for a full reference of all available shortcuts and their default bindings.
+See [Keyboard Shortcuts](keyboard-shortcuts.md) for the full reference.
 
 ## Noise Preset
 
-![Noise Preset settings panel](../../website/public/screenshots/Setting/Setting-Noise%20Preset.png)
-
-Noise Preset settings help optimize audio quality for transcription accuracy. Configure:
-
-- **Noise reduction level** -- adjust the aggressiveness of background noise suppression
-- **Environment presets** -- select from pre-configured profiles for common environments (quiet room, office, cafe, outdoors)
-- **Voice activity detection (VAD)** -- tune sensitivity for detecting when someone is speaking vs. silence
-- **Audio enhancement** -- enable or disable audio processing filters that improve STT accuracy
-
-Choose the preset that matches your typical meeting environment for the best transcription results.
+Part of **Settings > Audio & Devices**, with the new-line pause duration. Choose the environment that matches your meetings (quiet office, classroom, conference hall, café); it mostly affects in-person meetings.
 
 ## Translation
 

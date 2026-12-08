@@ -1,24 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ScreenShareOff } from "lucide-react";
-import { DEFAULT_ASSIST_SHORTCUT, DEFAULT_STEALTH_SHORTCUT, useConfigStore } from "../stores/configStore";
+import { useConfigStore } from "../stores/configStore";
+import { formatShortcut } from "../lib/shortcutLabel";
 import { showToast } from "../stores/toastStore";
 import { getStealthSupport } from "../lib/ipc";
-import { ShortcutButton } from "./ShortcutButton";
 import type { StealthSupport } from "../lib/types";
 
 /**
- * Settings → General: stealth mode ("Hide from screen share"), its shortcut,
- * and the Assist shortcut that works without switching to NexQ.
+ * Settings → General: stealth mode ("Hide from screen share"). Its shortcut
+ * is changed in Hotkeys, with every other shortcut.
  */
 export function StealthSettings() {
   const stealthMode = useConfigStore((s) => s.stealthMode);
   const setStealthMode = useConfigStore((s) => s.setStealthMode);
   const shortcut = useConfigStore((s) => s.stealthShortcut);
-  const setShortcut = useConfigStore((s) => s.setStealthShortcut);
-  const assistShortcut = useConfigStore((s) => s.assistShortcut);
-  const setAssistShortcut = useConfigStore((s) => s.setAssistShortcut);
-  const stealthTaken = useMemo(() => ({ [assistShortcut]: "Assist" }), [assistShortcut]);
-  const assistTaken = useMemo(() => ({ [shortcut]: "Hide from screen share" }), [shortcut]);
 
   const [support, setSupport] = useState<StealthSupport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,27 +71,9 @@ export function StealthSettings() {
         </button>
       </div>
 
-      <div className="h-px bg-border/20" />
-
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <span className="text-xs font-medium text-foreground/80">Shortcut</span>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Works from any app. Also in the tray menu and the meeting overlay.
-          </p>
-        </div>
-        <ShortcutButton value={shortcut} defaultValue={DEFAULT_STEALTH_SHORTCUT} onChange={setShortcut} others={stealthTaken} />
-      </div>
-
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <span className="text-xs font-medium text-foreground/80">Assist from any app</span>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            During a meeting, asks for an answer without switching to NexQ. Space works only in the overlay.
-          </p>
-        </div>
-        <ShortcutButton value={assistShortcut} defaultValue={DEFAULT_ASSIST_SHORTCUT} onChange={setAssistShortcut} others={assistTaken} />
-      </div>
+      <p className="text-xs text-muted-foreground">
+        Shortcut: <kbd className="rounded-md bg-secondary/60 px-1.5 py-0.5 font-mono text-[11px] text-foreground">{formatShortcut(shortcut)}</kbd>, from any app. Change it in Hotkeys.
+      </p>
 
       {support?.note && <p className="text-meta text-muted-foreground/70">{support.note}</p>}
     </div>

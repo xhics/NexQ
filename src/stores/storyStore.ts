@@ -16,16 +16,57 @@ export interface StarStory {
   answer: string;
   /** The answer as the AI first wrote it: your edits to it teach NexQ your style. */
   original?: string;
+  /** The interview (job) it was prepared for; none: it fits every interview. */
+  interviewId?: string;
 }
 
-const STORE_FILE = "stories.json";
-const KEY = "stories";
+/**
+ * One interview: the job applied for. Each has its own prepared answers; the
+ * CV, the other documents, your style and your instructions are shared.
+ */
+export interface Interview {
+  id: string;
+  company: string;
+  role: string;
+  /** The job offer, pasted: every answer is aimed at it. */
+  offer: string;
+  createdAt: number;
+}
 
+/** "Company — role", or what there is of it. */
+export function interviewName(i: Interview): string {
+  return [i.company.trim(), i.role.trim()].filter(Boolean).join(" — ") || "Untitled interview";
+}
+
+/** The stories for `interviewId`: its own, and those prepared for every interview. */
+export function storiesFor(stories: StarStory[], interviewId: string | null): StarStory[] {
+  return stories.filter((s) => !s.interviewId || s.interviewId === interviewId);
+}
+
+const KEY = "stories";
+const INTERVIEWS_KEY = "interviews";
+const ACTIVE_KEY = "activeInterview";
+
+/**
+ * Each profile keeps its interviews and prepared answers in its own file:
+ * "stories.json" for the first (default) profile, "stories-<id>.json" else.
+ */
+export function storiesFile(profileId: string): string {
+  return profileId === "default" ? "stories.json" : `stories-${profileId}.json`;
+}
+
+let profileId = "default";
 let storeInstance: Store | null = null;
+let storeFile = "";
+/** Stop following the other window's edits to the previous profile's file. */
+let unlisten: Array<() => void> = [];
+
 async function getStore(): Promise<Store> {
-  if (!storeInstance) {
+  const file = storiesFile(profileId);
+  if (!storeInstance || storeFile !== file) {
     const { load } = await import("@tauri-apps/plugin-store");
-    storeInstance = await load(STORE_FILE, { autoSave: true, defaults: {} });
+    storeInstance = await load(file, { autoSave: true, defaults: {} });
+    storeFile = file;
   }
   return storeInstance;
 }
@@ -105,20 +146,53 @@ export function matchStory(question: string, stories: StarStory[]): StarStory | 
 // ── Store ────────────────────────────────────────────────────────────
 
 interface StoryState {
+  /** Every story, of every interview. */
   stories: StarStory[];
+  interviews: Interview[];
+  /** The interview the next meeting is for (chosen when it starts). */
+  activeInterviewId: string | null;
   loaded: boolean;
   load: () => Promise<void>;
   setStories: (stories: StarStory[]) => void;
   updateStory: (id: string, patch: Partial<StarStory>) => void;
   removeStory: (id: string) => void;
+  /** Adds an interview, makes it the active one, and returns it. */
+  addInterview: (fields?: Partial<Omit<Interview, "id" | "createdAt">>) => Interview;
+  updateInterview: (id: string, patch: Partial<Omit<Interview, "id" | "createdAt">>) => void;
+  /** Removes an interview and its own prepared answers. */
+  removeInterview: (id: string) => void;
+  setActiveInterview: (id: string | null) => void;
+  /** Loads another profile's interviews and prepared answers in place of these. */
+  switchProfile: (profileId: string) => Promise<void>;
 }
 
 function persist(stories: StarStory[]): void {
   getStore().then((s) => s.set(KEY, stories)).catch(() => {});
 }
 
+function persistInterviews(interviews: Interview[], active: string | null): void {
+  getStore()
+    .then(async (s) => {
+      await s.set(INTERVIEWS_KEY, interviews);
+      await s.set(ACTIVE_KEY, active);
+    })
+    .catch(() => {});
+}
+
+/** The active interview, if any. */
+export function activeInterview(state: Pick<StoryState, "interviews" | "activeInterviewId">): Interview | null {
+  return state.interviews.find((i) => i.id === state.activeInterviewId) ?? null;
+}
+
+/** The stories for the active interview. */
+export function activeStories(state: Pick<StoryState, "stories" | "activeInterviewId">): StarStory[] {
+  return storiesFor(state.stories, state.activeInterviewId);
+}
+
 export const useStoryStore = create<StoryState>((set, get) => ({
   stories: [],
+  interviews: [],
+  activeInterviewId: null,
   loaded: false,
 
   load: async () => {
@@ -126,16 +200,33 @@ export const useStoryStore = create<StoryState>((set, get) => ({
     try {
       const store = await getStore();
       const saved = await store.get<StarStory[]>(KEY);
+      const interviews = await store.get<Interview[]>(INTERVIEWS_KEY);
+      const active = await store.get<string | null>(ACTIVE_KEY);
       // Stories saved before edits were tracked: their edits count from now on.
       const stories = (Array.isArray(saved) ? saved : []).map((s) => (s.original === undefined ? { ...s, original: s.answer } : s));
-      set({ stories, loaded: true });
-      // Edited in the other window (Settings in the launcher): follow it.
-      await store.onKeyChange<StarStory[]>(KEY, (value) => {
-        if (Array.isArray(value)) set({ stories: value });
-      });
+      set({ stories, interviews: Array.isArray(interviews) ? interviews : [], activeInterviewId: active ?? null, loaded: true });
+      // Edited in the other window: follow it.
+      unlisten = [
+        await store.onKeyChange<StarStory[]>(KEY, (value) => {
+          if (Array.isArray(value)) set({ stories: value });
+        }),
+        await store.onKeyChange<Interview[]>(INTERVIEWS_KEY, (value) => {
+          if (Array.isArray(value)) set({ interviews: value });
+        }),
+        await store.onKeyChange<string | null>(ACTIVE_KEY, (value) => set({ activeInterviewId: value ?? null })),
+      ];
     } catch {
       set({ loaded: true });
     }
+  },
+
+  switchProfile: async (id) => {
+    if (id === profileId && get().loaded) return;
+    for (const stop of unlisten) stop();
+    unlisten = [];
+    profileId = id;
+    set({ stories: [], interviews: [], activeInterviewId: null, loaded: false });
+    await get().load();
   },
 
   setStories: (stories) => {
@@ -154,7 +245,72 @@ export const useStoryStore = create<StoryState>((set, get) => ({
     set({ stories });
     persist(stories);
   },
+
+  addInterview: (fields = {}) => {
+    const interview: Interview = { id: crypto.randomUUID(), company: "", role: "", offer: "", createdAt: Date.now(), ...fields };
+    const interviews = [...get().interviews, interview];
+    set({ interviews, activeInterviewId: interview.id });
+    persistInterviews(interviews, interview.id);
+    return interview;
+  },
+
+  updateInterview: (id, patch) => {
+    const interviews = get().interviews.map((i) => (i.id === id ? { ...i, ...patch } : i));
+    set({ interviews });
+    persistInterviews(interviews, get().activeInterviewId);
+  },
+
+  removeInterview: (id) => {
+    const interviews = get().interviews.filter((i) => i.id !== id);
+    const stories = get().stories.filter((s) => s.interviewId !== id);
+    const active = get().activeInterviewId === id ? interviews[interviews.length - 1]?.id ?? null : get().activeInterviewId;
+    set({ interviews, stories, activeInterviewId: active });
+    persist(stories);
+    persistInterviews(interviews, active);
+  },
+
+  setActiveInterview: (id) => {
+    set({ activeInterviewId: id });
+    persistInterviews(get().interviews, id);
+  },
 }));
+
+/** Whether a scenario is an interview (built in, or one named so), so a meeting with it uses the chosen interview. */
+export function isInterviewScenario(id: string, name = ""): boolean {
+  return /interview|entrevue|entretien/iu.test(`${id} ${name}`);
+}
+
+/**
+ * What the AI is told about the interview a meeting is for: the job applied
+ * for, so every answer shows the user fits it. Empty without one.
+ */
+export function interviewContext(interview: Interview | null): string {
+  if (!interview) return "";
+  const name = interviewName(interview);
+  const offer = interview.offer.trim();
+  if (!offer && name === "Untitled interview") return "";
+  const lead = `The job applied for in this interview: ${name}. Every answer shows, with concrete examples, that the user fits this job.`;
+  return offer ? `${lead}\n\nThe job offer:\n${offer}` : lead;
+}
+
+/**
+ * The job block that used to sit in the AI's shared instructions becomes the
+ * first interview, with the prepared answers there were: each interview now
+ * has its own. Runs once (the block is removed); returns whether it did.
+ */
+export async function migrateJobBlock(): Promise<boolean> {
+  const { useAIActionsStore } = await import("./aiActionsStore");
+  const ai = useAIActionsStore.getState();
+  if (!ai.isLoaded) return false;
+  const job = jobBlockOf(ai.configs.customInstructions);
+  if (!job) return false;
+  const store = useStoryStore.getState();
+  await store.load();
+  const interview = store.addInterview({ role: job.split(/\r?\n/u)[0].slice(0, 80), offer: job });
+  store.setStories(useStoryStore.getState().stories.map((s) => (s.interviewId ? s : { ...s, interviewId: interview.id })));
+  ai.setCustomInstructions(withJobBlock(ai.configs.customInstructions, ""));
+  return true;
+}
 
 /** Writes stories from the CV (and the job, when given), replacing none: they are added. */
 export async function generateStories(jobDescription: string, language: string): Promise<StarStory[]> {

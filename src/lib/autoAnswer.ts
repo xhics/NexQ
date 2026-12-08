@@ -42,10 +42,14 @@ const BACKCHANNEL = new Set([
 const answerWords = (text: string) =>
   text.toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{N}'-]+/gu, " ").split(" ").filter(Boolean);
 
-/** Whether `text` only acknowledges ("Oui, d'accord, très bien"), asking nothing. */
+/** Sounds that only acknowledge, however long: "mmm", "mhmm", "hmmm", "uh-huh". */
+const FILLER = /^(?:m+h*m*|h+m+|m+h+m*|u+h+|u+m+|uh-huh|mm-hmm|hum+|euh+|ah+|oh+)$/u;
+const acknowledges = (w: string) => BACKCHANNEL.has(w) || FILLER.test(w);
+
+/** Whether `text` only acknowledges ("Oui, d'accord, très bien", "Mhmm."), asking nothing. */
 export function isBackchannel(text: string): boolean {
   const words = answerWords(text);
-  return words.length > 0 && words.every((w) => BACKCHANNEL.has(w));
+  return words.length > 0 && words.every(acknowledges);
 }
 
 /** The words of `text` without acknowledgements at its start or end. */
@@ -53,8 +57,8 @@ function core(text: string): string {
   const words = answerWords(text);
   let start = 0;
   let end = words.length;
-  while (start < end && BACKCHANNEL.has(words[start])) start++;
-  while (end > start && BACKCHANNEL.has(words[end - 1])) end--;
+  while (start < end && acknowledges(words[start])) start++;
+  while (end > start && acknowledges(words[end - 1])) end--;
   return words.slice(start, end).join(" ");
 }
 
@@ -172,7 +176,7 @@ export async function haltAutoAnswer(ref: AutoAnswerRef): Promise<void> {
  * misread the question).
  */
 export async function keepToContinue(ref: AutoAnswerRef): Promise<void> {
-  useQuestionStore.getState().setAutoAnswer({ ...ref, draft: true, startedAt: Date.now() });
+  useQuestionStore.getState().setAutoAnswer({ ...ref, draft: true, startedAt: Date.now(), grows: (ref.grows ?? 0) + 1 });
   logAutoAnswer("grown");
   await haltAutoAnswer(ref);
 }
@@ -210,6 +214,7 @@ export function runYourAction(mode: string, question?: string): Promise<void> {
   let answer: Promise<void> = Promise.resolve();
   return inTurn(async () => {
     if (autoAnswerRunning()) await makeWayForYou();
+    logAutoAnswer("yours", mode);
     answer = runUserAction(mode, question);
   }).then(() => answer);
 }
@@ -244,7 +249,7 @@ export function inTurn<T>(task: () => T | Promise<T>): Promise<T> {
   return result;
 }
 
-const counts = { early: 0, kept: 0, withdrawn: 0, answered: 0, held: 0, stoppedForYou: 0, drafted: 0, continued: 0, grown: 0, redone: 0, unsure: 0, notAsked: 0, followOn: 0 };
+const counts = { early: 0, kept: 0, withdrawn: 0, answered: 0, held: 0, stoppedForYou: 0, drafted: 0, continued: 0, grown: 0, redone: 0, unsure: 0, notAsked: 0, followOn: 0, alreadyAnswered: 0, waitedForYou: 0, yours: 0 };
 type AutoAnswerEvent = keyof typeof counts;
 
 /** One log line per event, with running totals; never any transcript text. */

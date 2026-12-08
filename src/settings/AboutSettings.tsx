@@ -24,7 +24,7 @@ import {
 } from "../hooks/useUpdater";
 import { open } from "@tauri-apps/plugin-shell";
 
-const GITHUB_URL = "https://github.com/naxhq/NexQ";
+const GITHUB_URL = "https://github.com/xhics/NexQ";
 
 function timeSince(ms: number): string {
   const secs = Math.floor((Date.now() - ms) / 1000);

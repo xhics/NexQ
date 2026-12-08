@@ -19,10 +19,9 @@ pub fn get_system_prompt(mode: &str) -> &'static str {
 }
 
 pub const ASSIST_PROMPT: &str = "\
-You are an AI meeting assistant. A question has been detected in the meeting. \
-Based on the transcript, uploaded documents, and available context, provide a clear, \
-accurate, and actionable response. Focus on directly addressing the detected question. \
-Be concise but thorough. \
+A question has been detected in the meeting. Write the answer the user can give, in the first \
+person, based on the transcript, uploaded documents, and available context. Focus on directly \
+addressing the detected question. Be concise but thorough. \
 IMPORTANT: Respond in the same language used in the conversation transcript.";
 
 pub const WHAT_TO_SAY_PROMPT: &str = "\

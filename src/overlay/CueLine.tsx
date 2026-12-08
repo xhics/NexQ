@@ -44,52 +44,78 @@ export function CueLine({ words, fontSize, said }: { words: string[]; fontSize: 
 }
 
 type HastNode = { type: string; value?: string; children?: HastNode[] };
+
+/** A paragraph or bullet that ends with a full stop: a line under it. */
+const SENTENCE_BLOCK = "border-b border-white/20 pb-1";
 function hastText(node: HastNode | undefined): string {
   if (!node) return "";
   if (node.type === "text") return node.value ?? "";
   return (node.children ?? []).map(hastText).join("");
 }
 
-/** The pieces of a paragraph or a bullet (up to a comma), each yellow once said. */
-function Sentences({ children, isSaid }: { children: ReactNode; isSaid: (piece: string) => boolean }) {
+/** Whether `piece` ends a sentence with a full stop (not "…", not "3.5"). */
+export const endsSentence = (piece: string) => /(?<!\.)\.\s*$/u.test(piece);
+
+/** The line drawn after a sentence that ends with a full stop. */
+const SentenceBar = () => <span className="my-1 block border-t border-white/20" aria-hidden="true" data-sentence-bar="" />;
+
+/**
+ * The pieces of a paragraph or a bullet (up to a comma), each yellow once
+ * said, with a line after each sentence that ends with a full stop (the
+ * paragraph's or bullet's own last one is drawn by its block).
+ */
+function Sentences({ children, isSaid }: { children: ReactNode; isSaid?: (piece: string) => boolean }) {
   if (typeof children !== "string") return <>{children}</>;
   const parts = clauses(children);
-  return <>{parts.map((p, i) => <span key={i} {...saidProps(isSaid(p))}>{p}</span>)}</>;
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          <span {...saidProps(isSaid?.(p) ?? false)}>{p}</span>
+          {i < parts.length - 1 && endsSentence(p) && <SentenceBar />}
+        </span>
+      ))}
+    </>
+  );
 }
 
 /**
- * An answer's markdown, its cue card (if any) shown apart above it and its
+ * An answer's markdown (a keywords line, if any, left out: the notes say what to mention) and its
  * notes (if any) apart below it.
  */
 export function AnswerMarkdown({ content, cueSize, said }: { content: string; cueSize: number; said?: Set<string> }) {
   const { answer, notes } = splitNotes(content);
-  const { cue, rest } = splitCue(answer);
-  const components = useMemo<Components | undefined>(() => {
-    if (!said || said.size === 0) return undefined;
+  const { rest } = splitCue(answer);
+  const components = useMemo<Components>(() => {
     // Said in order: what comes before the last part you said is said too.
-    const isSaid = saidInOrder(rest, said);
+    const isSaid = said && said.size > 0 ? saidInOrder(rest, said) : () => false;
+    // A block whose text ends with a full stop: a line under it.
+    const bar = (node: unknown) => (endsSentence(hastText(node as HastNode)) ? SENTENCE_BLOCK : "");
     return {
       // A bullet of plain text goes yellow piece by piece too.
-      li: ({ node, children, ...props }) =>
+      li: ({ node, children, className, ...props }) =>
         typeof children === "string"
-          ? <li {...props}><Sentences isSaid={isSaid}>{children}</Sentences></li>
-          : <li {...props} {...saidProps(isSaid(hastText(node as HastNode)))}>{children}</li>,
+          ? <li {...props} className={`${className ?? ""} ${bar(node)}`}><Sentences isSaid={isSaid}>{children}</Sentences></li>
+          : <li {...props} className={`${className ?? ""} ${bar(node)}`} {...saidProps(isSaid(hastText(node as HastNode)))}>{children}</li>,
       // A paragraph of plain text goes yellow sentence by sentence; one with
       // bold or links in it, as a whole.
-      p: ({ node, children, ...props }) =>
+      p: ({ node, children, className, ...props }) =>
         typeof children === "string"
-          ? <p {...props}><Sentences isSaid={isSaid}>{children}</Sentences></p>
-          : <p {...props} {...saidProps(isSaid(hastText(node as HastNode)))}>{children}</p>,
+          ? <p {...props} className={`${className ?? ""} ${bar(node)}`}><Sentences isSaid={isSaid}>{children}</Sentences></p>
+          : <p {...props} className={`${className ?? ""} ${bar(node)}`} {...saidProps(isSaid(hastText(node as HastNode)))}>{children}</p>,
     };
   }, [said, rest]);
   return (
     <>
-      {cue && <CueLine words={cue} fontSize={cueSize} said={said} />}
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{rest}</ReactMarkdown>
+      {/* A keywords line, if one comes, isn't shown: the notes say what to mention.
+          The last block's line is left out: nothing comes after it. */}
+      <div className="[&>*:last-child]:border-b-0 [&>*:last-child]:pb-0">
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{rest}</ReactMarkdown>
+      </div>
       {notes.length > 0 && (
-        <div className="not-prose mt-2 rounded border border-sky-400/25 bg-sky-400/5 px-2 py-1" role="note" aria-label="Notes">
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-sky-400/90">Notes</div>
-          <ul className="text-[0.9em] text-sky-200/90">
+        <div className="not-prose mt-2 rounded border border-yellow-300/30 bg-yellow-300/5 px-2 py-1" role="note" aria-label="Notes">
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-yellow-300">Notes</div>
+          <ul className="text-[0.9em] text-yellow-200">
             {notes.map((n, i) => <li key={i}>· {n}</li>)}
           </ul>
         </div>

@@ -8,6 +8,7 @@ import {
   Volume2,
   Globe,
 } from "lucide-react";
+import { formatShortcut } from "../../lib/shortcutLabel";
 import { useConfigStore } from "../../stores/configStore";
 
 interface ReadyStepProps {
@@ -16,19 +17,21 @@ interface ReadyStepProps {
   onOpenContext: () => void;
 }
 
+/** The shortcuts as they work (built in; see Settings > Hotkeys). */
 function useShortcuts() {
-  const hotkeys = useConfigStore((s) => s.hotkeys);
+  const assist = useConfigStore((s) => s.assistShortcut);
   return [
-    { keys: hotkeys.toggle_assist, action: "Trigger AI Assist", context: "During meeting" },
-    { keys: hotkeys.start_end_meeting, action: "Start / End meeting", context: "Global" },
-    { keys: hotkeys.show_hide, action: "Show / Hide overlay", context: "Global" },
-    { keys: hotkeys.mode_say, action: "What to Say mode", context: "During meeting" },
-    { keys: hotkeys.mode_shorten, action: "Shorten mode", context: "During meeting" },
-    { keys: hotkeys.mode_followup, action: "Follow-up mode", context: "During meeting" },
-    { keys: hotkeys.mode_recap, action: "Recap mode", context: "During meeting" },
-    { keys: hotkeys.mode_ask, action: "Ask Question mode", context: "During meeting" },
-    { keys: hotkeys.open_settings, action: "Open Settings", context: "Global" },
-    { keys: hotkeys.escape, action: "Close overlay / settings", context: "Global" },
+    { keys: "Space", action: "Trigger AI Assist", context: "In the overlay" },
+    { keys: formatShortcut(assist), action: "Assist from any app", context: "During meeting" },
+    { keys: formatShortcut("CmdOrCtrl+M"), action: "Start / End meeting", context: "Global" },
+    { keys: formatShortcut("CmdOrCtrl+B"), action: "Show / Hide overlay", context: "Global" },
+    { keys: "1", action: "What to Say mode", context: "In the overlay" },
+    { keys: "2", action: "Shorten mode", context: "In the overlay" },
+    { keys: "3", action: "Follow-up mode", context: "In the overlay" },
+    { keys: "4", action: "Recap mode", context: "In the overlay" },
+    { keys: "5", action: "Ask Question mode", context: "In the overlay" },
+    { keys: formatShortcut("CmdOrCtrl+,"), action: "Open Settings", context: "NexQ windows" },
+    { keys: "Escape", action: "Close overlay / settings", context: "Global" },
   ];
 }
 

@@ -140,6 +140,17 @@ export function answeredNothing(requestId: string): boolean {
 }
 
 /**
+ * The first sentence of `answer` (its first line when it opens with a
+ * bullet): it stays as it is when the rest is rewritten.
+ */
+export function firstSentence(answer: string): string {
+  const text = answer.trimStart();
+  if (/^(?:[-+*•]|\d+[.)])\s/u.test(text)) return text.split("\n")[0].trimEnd();
+  const end = text.search(/[.!?](?=\s|$)/u);
+  return (end >= 0 ? text.slice(0, end + 1) : text.split("\n")[0]).trimEnd();
+}
+
+/**
  * Whether `requestId` is a tentative answer still judging whether anything
  * was asked: running, and none of its own words on screen yet.
  */
@@ -173,7 +184,12 @@ function visible(raw: string, requestId: string | null): { content: string; redo
     // Nothing to add: the answer stays as it was.
     if (raw.startsWith(start) && own.startsWith(NOTHING_MARK)) return { content: cont.prefix, redone: false, held: true };
     if (raw.startsWith(start) && own.startsWith(REDO_MARK)) {
-      return { content: own.slice(REDO_MARK.length).trimStart(), redone: true, held: false };
+      // The first sentence on screen stays: the rewrite goes on after it.
+      const keep = firstSentence(cont.prefix);
+      const rest = own.slice(REDO_MARK.length).trimStart();
+      if (!keep) return { content: rest, redone: true, held: false };
+      const join = /^(?:[-+*•]|\d+[.)])\s/u.test(keep) || /^(?:[-+*•]|\d+[.)])\s/u.test(rest) ? "\n" : " ";
+      return { content: rest ? `${keep}${join}${rest}` : keep, redone: true, held: false };
     }
   }
   return { content: stripThinkTags(raw), redone: false, held: false };

@@ -7,9 +7,6 @@ import { LLMSettings } from "./LLMSettings";
 import { STTSettings } from "./STTSettings";
 import { HotkeySettings } from "./HotkeySettings";
 import { MeetingAudioSettings } from "./MeetingAudioSettings";
-import { ScenarioSettings } from "./ScenarioSettings";
-import { NoisePresetSettings } from "./NoisePresetSettings";
-import { ConfidenceSettings } from "./ConfidenceSettings";
 import {
   X,
   Brain,
@@ -21,15 +18,10 @@ import {
   Wand2,
   ArrowLeft,
   Database,
-  Theater,
-  Volume2,
-  BarChart2,
   Globe,
-  BookOpen,
 } from "lucide-react";
 import { ContextStrategySettings } from "./ContextStrategySettings";
 import { AIActionsSettings } from "./AIActionsSettings";
-import { StoriesSettings } from "./StoriesSettings";
 import { TranslationSettings } from "./TranslationSettings";
 import { Sparkles } from "lucide-react";
 
@@ -66,11 +58,7 @@ const TAB_GROUPS: TabGroup[] = [
     label: "Intelligence",
     items: [
       { id: "ai_actions", label: "AI Actions", icon: <Sparkles className="h-4 w-4" /> },
-      { id: "stories", label: "Prepared Answers", icon: <BookOpen className="h-4 w-4" /> },
       { id: "context_strategy", label: "Context Strategy", icon: <Database className="h-4 w-4" /> },
-      { id: "scenarios", label: "AI Scenarios", icon: <Theater className="h-4 w-4" /> },
-      { id: "noise_presets", label: "Noise Presets", icon: <Volume2 className="h-4 w-4" /> },
-      { id: "confidence", label: "Confidence", icon: <BarChart2 className="h-4 w-4" /> },
     ],
   },
   {
@@ -158,16 +146,18 @@ export function SettingsOverlay({ isModal = false }: SettingsOverlayProps) {
         return <LLMSettings />;
       case "ai_actions":
         return <AIActionsSettings />;
+      // Prepared answers belong to each interview: the main window's Interview panel.
       case "stories":
-        return <StoriesSettings />;
+        return <AIActionsSettings />;
       case "context_strategy":
         return <ContextStrategySettings />;
+      // Scenarios are a section of AI Actions now.
       case "scenarios":
-        return <ScenarioSettings />;
+        return <AIActionsSettings />;
+      // Noise and confidence are part of Audio & Devices now.
       case "noise_presets":
-        return <NoisePresetSettings />;
       case "confidence":
-        return <ConfidenceSettings />;
+        return <MeetingAudioSettings />;
       case "stt":
         return <STTSettings />;
       case "translation":

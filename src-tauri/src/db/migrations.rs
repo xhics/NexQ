@@ -14,9 +14,29 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
     v6_translation_schema(conn)?;
     v7_meeting_chat(conn)?;
     v8_segment_speaker_tag(conn)?;
+    v9_profiles(conn)?;
 
     log::info!("Database migrations completed successfully");
     Ok(())
+}
+
+/// Schema v9: profiles. Each document and meeting belongs to one; what
+/// existed before belongs to the default profile.
+fn v9_profiles(conn: &Connection) -> Result<(), rusqlite::Error> {
+    for sql in [
+        "ALTER TABLE context_resources ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'default'",
+        "ALTER TABLE meetings ADD COLUMN profile_id TEXT NOT NULL DEFAULT 'default'",
+    ] {
+        if let Err(e) = conn.execute(sql, []) {
+            if !e.to_string().contains("duplicate column name") {
+                return Err(e);
+            }
+        }
+    }
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_context_resources_profile ON context_resources(profile_id);
+         CREATE INDEX IF NOT EXISTS idx_meetings_profile ON meetings(profile_id);",
+    )
 }
 
 /// Schema v1: meetings, transcript_segments, context_resources, app_state

@@ -525,11 +525,11 @@ export function LLMSettings() {
         </div>
       )}
 
-      {/* Connection Test & Model Loading (Claude has its own above) */}
+      {/* Model: connection test, loading and choice in one card (Claude has its own above) */}
       {!isClaudeCli && (
         <div className="rounded-xl border border-border/30 bg-card/50 p-5">
-          <h3 className="mb-3 text-sm font-semibold text-primary/80">Connection</h3>
-          <div className="flex items-center gap-2">
+          <h3 className="mb-3 text-sm font-semibold text-primary/80">Model</h3>
+          <div className="mb-3 flex items-center gap-2">
             <button
               onClick={handleTestConnection}
               disabled={connectionStatus === "testing" || (requiresApiKey && !apiKey) || (isCustom && !customBaseUrl)}
@@ -559,13 +559,6 @@ export function LLMSettings() {
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {/* Model Selection (Claude uses its Fast / Deep settings instead) */}
-      {!isClaudeCli && (
-        <div className="rounded-xl border border-border/30 bg-card/50 p-5">
-          <h3 className="mb-3 text-sm font-semibold text-primary/80">Model</h3>
           {selectedProvider === "openrouter" && openRouterModels.length > 0 ? (
             <OpenRouterModelCatalog models={openRouterModels} />
           ) : models.length > 0 ? (

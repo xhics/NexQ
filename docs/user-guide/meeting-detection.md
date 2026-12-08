@@ -32,7 +32,7 @@ The chevron next to **Start NexQ** picks the meeting type (Team Meeting, Intervi
 
 - **On/off.** Detection is on by default.
 - **Apps.** Zoom, Microsoft Teams, Google Meet, Webex, Slack huddles and Discord. Slack and Discord are off by default.
-- **Start as.** The meeting type a prompt starts with.
+- **Start as.** The active scenario (Settings > AI Actions > Scenarios); you can still pick another in the prompt.
 - **Check for calls.** How often NexQ checks: every 1, 2, 3 (default), 5 or 10 seconds.
 - **Hide the prompt after.** 30 seconds, 1 minute, 2 minutes, or until the call ends. The timer pauses while your mouse is over the prompt.
 

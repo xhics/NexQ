@@ -21,6 +21,8 @@ export interface AutoAnswerRef {
   done: Promise<void>;
   /** For a turn that may ask nothing: the AI answers only if something was asked. */
   tentative?: boolean;
+  /** How many times the question grew and the answer went on from what was on screen. */
+  grows?: number;
   /**
    * A first draft, written while the question was still being asked: once
    * the other party has finished, the rest is added after it.
@@ -54,6 +56,9 @@ interface QuestionState {
   /** Takes the line's card away: it asked nothing. */
   dismissLine: (segmentId: string) => void;
   clear: () => void;
+  /** Questions answered automatically, newest last: the same one isn't answered again. */
+  answeredQuestions: { text: string; at: number }[];
+  noteAnswered: (text: string) => void;
 
   /** The newest automatic answer NexQ started (it may have finished since). */
   autoAnswer: AutoAnswerRef | null;
@@ -128,10 +133,14 @@ export const useQuestionStore = create<QuestionState>((set) => ({
   clear: () => {
     checkedText.clear();
     turnLines.clear();
-    set({ questions: [], panelSeen: false, autoAnswer: null, paused: false });
+    set({ questions: [], panelSeen: false, autoAnswer: null, paused: false, answeredQuestions: [] });
   },
 
   setAutoAnswer: (ref) => set({ autoAnswer: ref }),
+
+  answeredQuestions: [],
+  noteAnswered: (text) =>
+    set((s) => ({ answeredQuestions: [...s.answeredQuestions.slice(-19), { text, at: Date.now() }] })),
 
   answerLine: (q, segmentId) =>
     set((state) => {

@@ -29,6 +29,22 @@ export function MeetingPrompt({
 }) {
   const { meeting } = info;
   const [title, setTitle] = useState(meeting.title ?? "");
+  // The calendar event on now names the meeting (as is, no date), until you edit the name.
+  const [calendarTitle, setCalendarTitle] = useState<string | null>(null);
+  const edited = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    void import("../lib/calendar")
+      .then(({ calendarEventNow }) => calendarEventNow())
+      .then((event) => {
+        if (cancelled || !event || edited.current) return;
+        setCalendarTitle(event.title);
+        setTitle(event.title);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [meeting.app_name, meeting.title]);
   const [pickedScenario, setScenario] = useState<AIScenario>(info.default_scenario);
   const scenarios = useMeetingScenarios();
   const scenario = useScenarioStore((s) => s.resolveScenario(pickedScenario));
@@ -40,8 +56,10 @@ export function MeetingPrompt({
   const scenarioName = scenarios.find((s) => s.id === scenario)?.name ?? "Meeting";
 
   const start = useCallback(() => {
-    onStart(composeMeetingTitle(title.trim() || meeting.app_name), scenario);
-  }, [meeting.app_name, onStart, scenario, title]);
+    const named = title.trim();
+    // A calendar event's name stands as is; a call's title gets the date after it.
+    onStart(calendarTitle && named === calendarTitle ? named : composeMeetingTitle(named || meeting.app_name), scenario);
+  }, [meeting.app_name, onStart, scenario, title, calendarTitle]);
 
   const openMenu = useCallback(() => {
     const idx = Math.max(0, scenarios.findIndex((s) => s.id === scenario));
@@ -143,7 +161,10 @@ export function MeetingPrompt({
               </p>
               <input
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  edited.current = true;
+                  setTitle(e.target.value);
+                }}
                 placeholder={`${meeting.app_name} — name this meeting`}
                 aria-label="Meeting name"
                 maxLength={120}

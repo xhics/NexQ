@@ -1,6 +1,10 @@
 // Unified "Meeting Audio" settings tab — per-party device + STT configuration.
 // Two-panel layout: YOU (left) | THEM (right), with monitor + sessions below.
 
+import { Advanced } from "./Advanced";
+import { PauseThresholdSetting } from "./STTSettings";
+import { NoisePresetSettings } from "./NoisePresetSettings";
+import { ConfidenceSettings } from "./ConfidenceSettings";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useConfigStore } from "../stores/configStore";
@@ -372,9 +376,13 @@ export function MeetingAudioSettings() {
             </button>
           ))}
         </div>
-        <label className="flex shrink-0 items-center gap-2 text-meta font-semibold uppercase tracking-wider text-muted-foreground/60">
-          STT Language
+        <label
+          className="flex shrink-0 items-center gap-2 text-meta font-semibold uppercase tracking-wider text-muted-foreground/60"
+          title="The one language setting: transcription, the AI's answers, prepared answers, debrief, practice and the voice follow it"
+        >
+          Interview language
           <select
+            aria-label="Interview language"
             value={sttLanguage}
             onChange={(e) => setSTTLanguage(e.target.value)}
             className="h-8 cursor-pointer rounded-lg border border-border/40 bg-background/60 px-2 text-xs font-medium normal-case tracking-normal text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
@@ -428,6 +436,31 @@ export function MeetingAudioSettings() {
         />
       </div>
 
+      {/* ── Recording Toggle (full-width row) ── */}
+      <div className="flex items-center justify-between rounded-xl border border-border/20 bg-card/40 px-4 py-3">
+        <div>
+          <p className="text-xs font-medium text-foreground">Record to file</p>
+          <p className="mt-0.5 text-meta text-muted-foreground/70">Save meeting audio as WAV</p>
+        </div>
+        <button
+          onClick={() => handleRecordingToggle(!config.recording_enabled)}
+          role="switch"
+          aria-checked={config.recording_enabled}
+          aria-label="Toggle recording"
+          className={`relative h-5 w-9 cursor-pointer rounded-full transition-all duration-200 ${
+            config.recording_enabled ? "bg-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]" : "bg-muted"
+          }`}
+        >
+          <span
+            className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all duration-200 ${
+              config.recording_enabled ? "translate-x-4 scale-105" : "translate-x-0"
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* ── The rest, folded: fine audio settings most people never change ── */}
+      <Advanced id="audio-more" label="Advanced audio settings" hint="diarization, echo, monitor, pauses, noise, confidence">
       {/* ── Diarization Toggle — only shown when Deepgram or Azure is active ── */}
       {(["deepgram", "azure_speech"] as STTProviderType[]).some(
         (p) => config.you.stt_provider === p || config.them.stt_provider === p
@@ -461,29 +494,6 @@ export function MeetingAudioSettings() {
           </button>
         </div>
       )}
-
-      {/* ── Recording Toggle (full-width row) ── */}
-      <div className="flex items-center justify-between rounded-xl border border-border/20 bg-card/40 px-4 py-3">
-        <div>
-          <p className="text-xs font-medium text-foreground">Record to file</p>
-          <p className="mt-0.5 text-meta text-muted-foreground/70">Save meeting audio as WAV</p>
-        </div>
-        <button
-          onClick={() => handleRecordingToggle(!config.recording_enabled)}
-          role="switch"
-          aria-checked={config.recording_enabled}
-          aria-label="Toggle recording"
-          className={`relative h-5 w-9 cursor-pointer rounded-full transition-all duration-200 ${
-            config.recording_enabled ? "bg-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]" : "bg-muted"
-          }`}
-        >
-          <span
-            className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all duration-200 ${
-              config.recording_enabled ? "translate-x-4 scale-105" : "translate-x-0"
-            }`}
-          />
-        </button>
-      </div>
 
       {/* ── Echo Cancellation — needs the other side's output as the reference ── */}
       {!config.them.is_input_device && (
@@ -633,6 +643,12 @@ export function MeetingAudioSettings() {
           In <span className="text-purple-400 font-medium">in-person meetings</span>, both sources share the room microphone and speaker diarization separates voices.
         </p>
       </div>
+
+      {/* ── When a line ends, the room, and what is marked unsure: all audio, in one place ── */}
+      <PauseThresholdSetting />
+      <NoisePresetSettings />
+      <ConfidenceSettings />
+      </Advanced>
     </div>
   );
 }

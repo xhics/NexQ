@@ -76,12 +76,14 @@ pub fn delete_chunks_by_file(conn: &Connection, file_id: &str) -> Result<(), Str
     Ok(())
 }
 
-/// Delete all chunks and embeddings from the RAG index.
+/// Delete the active profile's chunks and embeddings from the RAG index
+/// (other profiles keep theirs).
 pub fn clear_all_chunks(conn: &Connection) -> Result<(), String> {
-    conn.execute("DELETE FROM rag_embeddings", [])
+    let mine = crate::db::profiles::chunk_in_profile("file_id");
+    conn.execute(&format!("DELETE FROM rag_embeddings WHERE chunk_id IN (SELECT chunk_id FROM rag_chunks WHERE {mine})"), [])
         .map_err(|e| format!("Failed to delete all embeddings: {}", e))?;
 
-    conn.execute("DELETE FROM rag_chunks", [])
+    conn.execute(&format!("DELETE FROM rag_chunks WHERE {mine}"), [])
         .map_err(|e| format!("Failed to delete all chunks: {}", e))?;
 
     Ok(())
@@ -110,7 +112,11 @@ pub fn store_embedding(
 /// via `vector_store::bytes_to_f32_vec`.
 pub fn get_all_embeddings(conn: &Connection) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut stmt = conn
-        .prepare("SELECT chunk_id, embedding FROM rag_embeddings")
+        // The active profile's chunks only.
+        .prepare(&format!(
+            "SELECT e.chunk_id, e.embedding FROM rag_embeddings e JOIN rag_chunks c ON c.chunk_id = e.chunk_id WHERE {}",
+            crate::db::profiles::chunk_in_profile("c.file_id")
+        ))
         .map_err(|e| format!("Failed to prepare get_all_embeddings query: {}", e))?;
 
     let rows = stmt
@@ -139,14 +145,14 @@ pub fn get_all_embeddings(conn: &Connection) -> Result<Vec<(String, Vec<u8>)>, S
 /// migration success).
 pub fn get_index_status(conn: &Connection) -> Result<RagIndexStatus, String> {
     let total_chunks: usize = conn
-        .query_row("SELECT COUNT(*) FROM rag_chunks", [], |row| {
+        .query_row(&format!("SELECT COUNT(*) FROM rag_chunks WHERE {}", crate::db::profiles::chunk_in_profile("file_id")), [], |row| {
             row.get::<_, i64>(0)
         })
         .map_err(|e| format!("Failed to count chunks: {}", e))? as usize;
 
     let total_tokens: usize = conn
         .query_row(
-            "SELECT COALESCE(SUM(token_count), 0) FROM rag_chunks",
+            &format!("SELECT COALESCE(SUM(token_count), 0) FROM rag_chunks WHERE {}", crate::db::profiles::chunk_in_profile("file_id")),
             [],
             |row| row.get::<_, i64>(0),
         )
@@ -155,7 +161,7 @@ pub fn get_index_status(conn: &Connection) -> Result<RagIndexStatus, String> {
     // total_files = all context resources loaded by the user
     let total_files: usize = conn
         .query_row(
-            "SELECT COUNT(*) FROM context_resources",
+            &format!("SELECT COUNT(*) FROM context_resources WHERE profile_id = {}", crate::db::profiles::CURRENT_PROFILE),
             [],
             |row| row.get::<_, i64>(0),
         )
@@ -164,7 +170,7 @@ pub fn get_index_status(conn: &Connection) -> Result<RagIndexStatus, String> {
     // indexed_files = files that actually have chunks in rag_chunks
     let indexed_files: usize = conn
         .query_row(
-            "SELECT COUNT(DISTINCT file_id) FROM rag_chunks",
+            &format!("SELECT COUNT(DISTINCT file_id) FROM rag_chunks WHERE {}", crate::db::profiles::chunk_in_profile("file_id")),
             [],
             |row| row.get::<_, i64>(0),
         )
@@ -173,7 +179,7 @@ pub fn get_index_status(conn: &Connection) -> Result<RagIndexStatus, String> {
     // last_indexed_at from rag_chunks.created_at (reliable, no ALTER TABLE dependency)
     let last_indexed_at: Option<String> = conn
         .query_row(
-            "SELECT MAX(created_at) FROM rag_chunks",
+            &format!("SELECT MAX(created_at) FROM rag_chunks WHERE {}", crate::db::profiles::chunk_in_profile("file_id")),
             [],
             |row| row.get::<_, Option<String>>(0),
         )

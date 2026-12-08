@@ -9,6 +9,7 @@ import { ANSWER_DONE_QUIET_MS, PracticePanel, stopPractice } from "./PracticePan
 import { parsePracticeResult, practiceQuestions, usePracticeStore } from "../stores/practiceStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { useQuestionStore } from "../stores/questionStore";
+import { useConfigStore } from "../stores/configStore";
 import type { StarStory } from "../stores/storyStore";
 
 const line = (id: string, speaker: string, text: string) => ({ id, speaker, text, timestamp_ms: 0, is_final: true, confidence: 1 }) as never;
@@ -38,6 +39,8 @@ describe("practice", () => {
   });
 
   it("asks aloud, listens to your answer, scores it once you pause", async () => {
+    // Scored in the interview language, set in one place.
+    useConfigStore.setState({ sttLanguage: "fr-FR" });
     vi.useFakeTimers();
     scorePracticeAnswer.mockResolvedValue('{"score": 7, "feedback": "Clair mais sans chiffres.", "improve": ["Donner un résultat chiffré"], "better": "J\'ai…"}');
     useQuestionStore.getState().setPaused(true);

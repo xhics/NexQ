@@ -27,3 +27,12 @@ const CARTESIA_LANGUAGES = ["en", "fr", "hi", "ja", "es"];
 export function cartesiaSupportsLanguage(language: string): boolean {
   return CARTESIA_LANGUAGES.includes(language.split("-")[0].toLowerCase());
 }
+
+/**
+ * The English name of the interview language (an STT_LANGUAGES value such
+ * as "fr-FR" → "French"): what the AI writes in.
+ */
+export function languageLabel(code: string): string {
+  const label = STT_LANGUAGES.find((l) => l.value === code)?.label ?? "French";
+  return label.replace(/\s*\(.*\)$/u, "");
+}

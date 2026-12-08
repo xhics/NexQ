@@ -6,7 +6,7 @@ NexQ has two levels of keyboard shortcuts: **global shortcuts** that work even w
 
 ![Hotkey settings panel](../../website/public/screenshots/Setting/Setting-Hotkey.png)
 
-You can customize all keyboard shortcuts in Settings > Hotkeys. The panel above shows the hotkey configuration interface where you can remap global and meeting shortcuts to your preferred key combinations.
+Settings > Hotkeys lists every shortcut. Two can be changed there: hide from screen share and Assist from any app. The others are built in.
 
 ## Global Shortcuts
 

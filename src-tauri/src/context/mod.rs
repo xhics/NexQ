@@ -231,6 +231,12 @@ impl ContextManager {
         Ok(())
     }
 
+    /// Unloads every resource, for another profile's: their files stay on disk.
+    pub fn unload_all(&mut self) {
+        self.resources.clear();
+        self.cache.clear();
+    }
+
     /// Remove a context resource by its ID.
     pub fn remove_file(&mut self, resource_id: &str) -> Result<(), String> {
         // Find the resource

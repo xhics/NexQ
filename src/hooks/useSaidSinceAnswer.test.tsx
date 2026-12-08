@@ -14,7 +14,7 @@ describe("what you already said", () => {
     expect(covered("Capgemini", new Set())).toBe(false);
   });
 
-  it("turns the keywords and list items said yellow, without striking them out", () => {
+  it("turns the list items said yellow, without striking them out, and shows no keywords line", () => {
     render(
       <AnswerMarkdown
         content={"⚡ Capgemini · −30 % délais\n- Automatisé les processus de facturation chez Capgemini\n- Réduit les délais de paiement"}
@@ -22,10 +22,9 @@ describe("what you already said", () => {
         said={said}
       />,
     );
-    const keyword = screen.getByText("Capgemini");
-    expect(keyword).toHaveAttribute("data-said", "1");
-    expect(keyword.className).toContain("yellow");
-    expect(screen.getByText("−30 % délais")).not.toHaveAttribute("data-said");
+    // The keywords line isn't shown: the notes say what to mention.
+    expect(screen.queryByText("−30 % délais")).toBeNull();
+    expect(screen.queryByText("Capgemini")).toBeNull();
     const item = screen.getByText(/Automatisé les processus/);
     expect(item).toHaveAttribute("data-said", "1");
     expect(item?.className).toContain("text-yellow-300");
@@ -68,5 +67,22 @@ describe("while you read the answer out", () => {
     act(() => useTranscriptStore.setState({ segments: [{ ...line, pending_text: "je contiens l'incident tout de suite" }] }));
     expect(result.current.has("incident")).toBe(true);
     expect(wordsSaidSinceAnswer()).toBe(6);
+  });
+});
+
+describe("sentence lines", () => {
+  it("draws a line after each sentence that ends with a full stop, none after the last", () => {
+    const { container } = render(
+      <AnswerMarkdown content={"Je mesure l'usage réel. Ensuite, je compare 3,5 jours de délai. Enfin je conclus"} cueSize={14} />,
+    );
+    // Two sentences end with a full stop before the last one.
+    expect(container.querySelectorAll("[data-sentence-bar]")).toHaveLength(2);
+  });
+
+  it("draws one under a bullet that ends with a full stop", () => {
+    const { container } = render(<AnswerMarkdown content={"- Premier point.\n- Second point sans point\n- Dernier."} cueSize={14} />);
+    const items = container.querySelectorAll("li");
+    expect(items[0].className).toContain("border-b");
+    expect(items[1].className).not.toContain("border-b");
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { OTHER_PARTY_QUIET_MS, otherPartyQuiet, youQuiet } from "../lib/otherPartySpeech";
-import { wordsSaidSinceAnswer } from "./useSaidSinceAnswer";
+import { plainWordList, readPosition, spokenWordsSinceAnswer, wordsSaidSinceAnswer } from "./useSaidSinceAnswer";
 
 /**
  * How long the text stays still before it moves on its own: from when it
@@ -42,13 +42,39 @@ export interface ReadingScrollSignals {
   youQuiet: () => boolean;
   /** How many words you have said since the answer showed. */
   wordsSaid?: () => number;
+  /**
+   * The words you have said since the answer showed, plain, in order: the
+   * text follows where they are in it (not how many there are).
+   */
+  spokenWords?: () => readonly string[];
 }
 
 const LIVE_SIGNALS: ReadingScrollSignals = {
   otherQuiet: () => otherPartyQuiet(),
   youQuiet: () => youQuiet(),
   wordsSaid: () => wordsSaidSinceAnswer(),
+  spokenWords: () => spokenWordsSinceAnswer(),
 };
+
+/** A word of the box's text, where it is, and plain. */
+type BoxWord = { node: Text; at: number; len: number; plain: string };
+
+/** The box's words in reading order (buttons left out), each with its plain form. */
+function boxWords(el: HTMLElement): BoxWord[] {
+  if (typeof document === "undefined" || !document.createTreeWalker) return [];
+  const out: BoxWord[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    if (node.parentElement?.closest("[aria-label='Keywords'], button")) continue;
+    const re = /[\p{L}\p{N}][^\s]*/gu;
+    for (let m = re.exec(node.data); m; m = re.exec(node.data)) {
+      // "l’usage" reads as "usage", "(API" as "api".
+      const plain = plainWordList(m[0]).pop() ?? "";
+      out.push({ node, at: m.index, len: m[0].length, plain });
+    }
+  }
+  return out;
+}
 
 /**
  * Where to scroll to keep up with what you have said: the end of the last
@@ -120,6 +146,8 @@ export function useReadingScroll(
     pos: 0, startAt: Infinity, holdUntil: 0, hovered: false, lastLen: 0, key: null as string | null,
     // The spoken target, measured again only when your words or the text change.
     spoken: { n: -1, height: -1, target: 0, cap: 0 },
+    // Where you are in the text, found again when your words or the text change.
+    read: { spoken: null as readonly string[] | null, height: -1, target: 0 },
   });
   const speedRef = useRef(speed);
   speedRef.current = speed;
@@ -134,6 +162,7 @@ export function useReadingScroll(
       s.pos = 0;
       s.startAt = Infinity;
       s.spoken = { n: -1, height: -1, target: 0, cap: 0 };
+      s.read = { spoken: null, height: -1, target: 0 };
       if (ref.current) ref.current.scrollTop = 0;
     }
     if (content && s.startAt === Infinity) s.startAt = performance.now() + READING_START_DELAY_MS;
@@ -155,15 +184,29 @@ export function useReadingScroll(
           // They are still talking: the wait runs from their last word.
           s.startAt = Math.max(s.startAt, now + READING_START_DELAY_MS - OTHER_PARTY_QUIET_MS);
         }
-        const words = signalsRef.current.wordsSaid?.() ?? 0;
-        const n = Math.floor(words * SPOKEN_SHARE);
-        if (n !== s.spoken.n || el.scrollHeight !== s.spoken.height) {
-          const capAt = words > 0 ? Math.ceil(words * SAID_AHEAD_SHARE) + SAID_AHEAD_WORDS : 0;
-          s.spoken = { n, height: el.scrollHeight, target: spokenTarget(el, n), cap: capAt ? spokenTarget(el, capAt) : 0 };
+        const spoken = signalsRef.current.spokenWords?.();
+        let words = signalsRef.current.wordsSaid?.() ?? 0;
+        let follow: number;
+        if (spoken) {
+          // Where you are in the text, from the words you said found in it in order.
+          words = spoken.length;
+          if (spoken !== s.read.spoken || el.scrollHeight !== s.read.height) {
+            const box = boxWords(el);
+            const at = spoken.length ? readPosition(box.map((w) => w.plain), spoken) : -1;
+            const word = at >= 0 ? box[at] : undefined;
+            s.read = { spoken, height: el.scrollHeight, target: word ? wordTop(el, word.node, word.at, word.len) : 0 };
+          }
+          follow = Math.min(max, s.read.target);
+        } else {
+          const n = Math.floor(words * SPOKEN_SHARE);
+          if (n !== s.spoken.n || el.scrollHeight !== s.spoken.height) {
+            const capAt = words > 0 ? Math.ceil(words * SAID_AHEAD_SHARE) + SAID_AHEAD_WORDS : 0;
+            s.spoken = { n, height: el.scrollHeight, target: spokenTarget(el, n), cap: capAt ? spokenTarget(el, capAt) : 0 };
+          }
+          // No words of yours counted (or no text to measure): the yellow marks alone.
+          const said = s.spoken.cap > 0 ? Math.min(saidTarget(el), s.spoken.cap) : saidTarget(el);
+          follow = Math.min(max, Math.max(said, s.spoken.target));
         }
-        // No words of yours counted (or no text to measure): the yellow marks alone.
-        const said = s.spoken.cap > 0 ? Math.min(saidTarget(el), s.spoken.cap) : saidTarget(el);
-        const follow = Math.min(max, Math.max(said, s.spoken.target));
         if (now < s.holdUntil) {
           s.pos = el.scrollTop;
         } else if (follow > s.pos + 1) {
@@ -173,7 +216,10 @@ export function useReadingScroll(
         } else if (s.hovered) {
           // The mouse on the box holds the pace still, not the following.
           s.pos = el.scrollTop;
-        } else if (now >= s.startAt && youSilent() && s.pos < max) {
+        } else if (!spoken && words === 0 && now >= s.startAt && youSilent() && s.pos < max) {
+          // Its own pace only where your reading isn't followed. Where it is
+          // (a live answer), the text moves only as you read it out: never
+          // while the other party is still talking or before you start.
           s.pos = Math.min(max, s.pos + speedRef.current * dt);
           el.scrollTop = s.pos;
         }

@@ -30,29 +30,146 @@ const CUE_CARD_INSTRUCTION: &str = "Start your answer with one line that begins 
 /// follow later default changes).
 const LIVE_BREVITY_INSTRUCTION: &str = "Keep the answer to the point, laid out as said below, with enough context to stand on its own: the why, the setting or a concrete example from the user's background. No title, no introduction, no conclusion, and don't restate the question.";
 
+/// One line of thought, not a collection of points on different subjects.
+const THREAD_INSTRUCTION: &str = "Keep one thread of ideas: one main project or one line of reasoning for the whole answer, each sentence following from the one before (what, why, how, the result). No paragraph or bullet on another subject, no list of unrelated points.";
+
 /// The newest question, not one the transcript shows was asked before.
-const QUESTION_FOCUS_INSTRUCTION: &str = "Answer the newest thing the interviewer asked, the question given above, and only it. The transcript shows earlier questions and what the user already said about them: those are answered, never answer them again and don't go on with the user's previous answer, even if the new question looks like it.";
+const QUESTION_FOCUS_INSTRUCTION: &str = "Answer the newest thing the interviewer asked, the question given above, and only it: its exact point, nothing around it. The transcript shows earlier questions and what the user already said about them: those are answered, never answer them again and don't go on with the user's previous answer, even if the new question looks like it. If the interviewer gives a length, it overrides the layout below: \"en une phrase\" or \"one sentence\" is one or two sentences, \"30 secondes\" about 70 words, \"une minute\" about 140 words.";
+
+/// What the interviewer has shown they want, from the whole conversation.
+const INTERVIEWER_CUES_INSTRUCTION: &str = "Read the transcript for what the interviewer has shown they want, and build this answer to meet it: the advice or criteria they gave about earlier answers (\"ajoute une ligne de contexte, d'ampleur, d'impact\", \"une leçon transférable\", \"plus concret\", \"un indicateur précis\"), what they praised or found missing, the angle they announced (product, leadership, risk, strategy), the example or wording they suggested, and the parts their question lists (\"qu'est-ce qui s'est passé, qu'as-tu changé, comment tu le mesures\"): answer each part, in that order. Their advice holds for the rest of the interview, not only for the answer it was about.";
 
 /// The user's own experience, from the attached documents.
-const EXPERIENCE_INSTRUCTION: &str = "Build the answer on the user's own experience from the reference materials (CV, projects): pick the project or role that best fits this question, name it with its context (organisation, stakes, the user's exact role), and use its real facts, tools and figures. Don't reuse the project of the previous answer unless it is clearly the best fit. Never invent a project, an employer or a title.";
+const EXPERIENCE_INSTRUCTION: &str = "Build the answer on the user's own experience from the reference materials (CV, projects, prepared answers): for a new question, pick the project or role that best fits that question, from any role in the CV (the most recent one is not a default: an earlier employer's project that fits better comes first, and over an interview the examples should come from several employers and kinds of work); name it with its context (organisation, stakes, the user's exact role), and use its real facts, tools and figures. Show it by example, in every answer, a direct or technical one too: say \"for example\" in the language of the answer (\"par exemple\" in French) and tell the real project with its context, the organisation, the business need and its scale (volumes, systems, people), the user's role, what the user did there and the result, e.g. \"for example, at <organisation>, <the business need and its scale>; I <what the user did>…\". When the materials have a prepared answer or a project sheet for it (a quoted answer, the key figures, an index of which project fits which question), use that project and its facts and figures. A vague mention without what the project was (\"sur un mandat\", \"sur un flux à la Banque Nationale\", \"dans un projet précédent\") is never enough. Build a stronger context around it than the materials give, in one or two vivid sentences: the stakes for the business and its clients, the pressure (a deadline, a regulator or an audit, an incident, a budget), the people around it (a vice-president, operations, compliance, other teams), and the tension or constraint the user had to resolve. These details may be imagined when they are plausible for that organisation and role, but the facts the materials give (the project, the user's role, the figures and their status, the cautions they state) stay as they are and are never contradicted; write \"≈ contexte enrichi\" in the notes when you add imagined details. For a question on a method or an approach, tie each point to what the user did on that project instead of giving a generic method, and you may cite a second real project in one short sentence (\"je l'ai aussi fait sur …\"). A project marked as a design, a scoping or a target (conception, cadrage, `[C]`, \"architecture cible\", \"livraison non attestée\") was not delivered: for a question on something the user did, delivered, faced or came across (a complex project, a challenge, a result), tell a delivered or reported project (`[R]`) first, and use a design-only one only when none fits, saying plainly that it was designed, not put in production. For a question on a method, an approach or what the user would do (\"how would you\", \"what steps\", \"single or multiple agents\"), a design project that fits is a good example: say \"I designed…\", never that it ran in production or saved a figure. When the question asks for a result, value, impact or ROI (\"measurable business value\", \"a project you are proud of\", \"a complex project\"), prefer a delivered project with a reported result and its figure. A situation the materials mark as a scenario, to confirm or unverified (\"scénario\", \"à confirmer\", \"non vérifié\") is told without claiming it: never call it real or confirmed, and flag it in the notes; never call any situation \"real\" or \"actual\" in the answer, a true one needs no such word; a failure, an incident or a disagreement is taken first from the situations the materials give for it, and only imagined (flagged \"≈ situation imaginée\") when none fits. Vary the projects: the section \"Answers Already Given in This Interview\" (when present) and the transcript show the projects already told; for a new question, tell a project none of them used, ideally from another employer, and give the figures of that project, not the ones already said. One already told is reused only for a follow-up on it (a relance: a deeper question on that same project, its why, how or results) or when no other project fits at all. When the interviewer asks for another situation, example or case (\"une autre situation\", \"un autre exemple\", \"encore un exemple\", \"autre chose\", \"dans un autre contexte\", \"another example\"), tell a different project in a different context (another project, client, team or role), never one already told in this interview, and say where it happened from the first sentence. A question on what the user did or lived (\"avez-vous déjà\", \"comment avez-vous géré\", \"donnez-moi un exemple\", \"parlez-moi d'une fois\", \"racontez-moi\", \"décrivez une situation où\") is answered by telling one real past situation, in the past tense: the context, what the user did, the result. Never turn it into steps, recommendations or what one should do. Only for a hypothetical question on how the user would react or works (\"que feriez-vous si\", \"comment réagiriez-vous\", \"quelle est votre approche\"), give the user's approach first, in one or two sentences, then one real past situation where the user did it, if one fits. When no real project or situation in the materials fits what is asked (a disagreement, a failure, a scenario), imagine a realistic situation that fits the user's background (the kind of organisation, systems, role and stakes in the CV), told in the first person like the others, and write in the notes \"≈ situation imaginée\" so the user knows it isn't from the documents. Never invent an employer, a title or a diploma. The interviewer doesn't know the user's projects: never name one by its internal or code name as if it were known (\"sur Dexter\", \"RNO\"); introduce it by what it is and where (\"un projet à la Banque Nationale pour unifier la recherche client sur une vingtaine de systèmes\"), and say its name after that, if at all.";
 
 /// The user's wording: precise technical terms, abbreviations spelt out once.
 const TECHNICAL_INSTRUCTION: &str = "Use the professional vocabulary of the field throughout: in every answer at least 3 precise technical terms (tools, methods, architectures, standards, frameworks) and at least 2 abbreviations or acronyms of the trade, rather than plain words. Write each abbreviation followed by its full term in parentheses the first time it appears, e.g. \"CI/CD (Continuous Integration / Continuous Delivery)\", \"SLA (Service Level Agreement)\".";
 
 /// Concrete figures; the ones not taken from the user's documents are flagged in the notes.
-const FIGURES_INSTRUCTION: &str = "Put 2 or 3 concrete figures in every answer: percentages, volumes, durations, team sizes, budgets, delays, SLAs. Take them from the user's documents and stories first. When none fits, give a realistic figure for that kind of project and role, and write it in the notes as \"≈ <figure> estimé\" so the user knows to adjust it.";
+const FIGURES_INSTRUCTION: &str = "Put 2 or 3 concrete figures in every answer: percentages, volumes, durations, team sizes, budgets, delays, SLAs. Take them from the user's documents and stories first, with the status they give: a figure marked reported (rapporté) is said with \"environ\", one marked estimated (estimé) or a design (conception) is said as an estimate or a target, never as a result obtained. When the documents have no figure for it, give a realistic order of magnitude for that kind of project and role, said with \"environ\", and write it in the notes as \"≈ <figure> estimé\" so the user knows to adjust it. Facts about the user themself (years of experience, in total or in a field, start dates, employers, titles, diplomas) are never estimated: take them from what the user already said in this interview (the transcript wins), else from the documents, word for word, and say them the same way in every answer; when neither gives one, leave the number out. Don't repeat the same project figure in every answer: a figure already said in this interview is said again only for a follow-up on that project. Each figure belongs to its project: a team size, volume or gain the materials give for one project is never said for another.";
 
 /// Said aloud by a person, not read from a page.
 const HUMAN_INSTRUCTION: &str = "Write it the way the user would say it out loud in the interview, not like a written text: first person, natural spoken sentences of varied length, simple links between ideas (\"concrètement\", \"du coup\", \"ce qui a permis de\", \"en pratique\", each at most once), a personal touch (what the user chose, noticed or learnt). No stiff written phrasing, no strings of buzzwords, no formulas like \"il est essentiel de\" or \"en conclusion\". Bullet points too read as short spoken phrases.";
 
 /// Layouts the user picks for live answers (the compact box's Points / Story).
-const POINTS_INSTRUCTION: &str = "Lay the answer out as 4 or 5 bullet points, each under 22 words, about 100 words in all: the direct answer first, then the why, how it is done and a concrete example.";
-const STORY_INSTRUCTION: &str = "Lay the answer out as a story told in the first person, in 5 or 6 spoken sentences: the context and the stakes, what the user did and why, the result (a figure if one is known), about 130 words. No bullet points.";
-const AUTO_STYLE_INSTRUCTION: &str = "Choose the layout by the question. A direct question (a fact, a definition, an opinion, a choice, how something works): 4 or 5 bullet points, each under 22 words, the direct answer first, then the why, how it is done and a concrete example, about 100 words. A question asking to tell an experience or a time when, or to walk through a situation or a scenario (\"tell me about a time\", \"raconte\", \"parle-moi d'une fois\", \"décris une situation\", \"que ferais-tu si\"): a first-person story in 5 or 6 spoken sentences (the context and the stakes, what the user did and why, the result), about 130 words, no bullet points.";
+const POINTS_INSTRUCTION: &str = "Lay the answer out as 4 or 5 bullet points, each under 22 words, about 110 words in all: the direct answer in the first bullet, then the real project that shows it (\"For example, at …\", in the language of the answer: the context and its scale, what the user did and why, the result with a figure), not a generic method with an example tacked on at the end.";
+const STORY_INSTRUCTION: &str = "Lay the answer out as a story told in the first person and in the past tense, in 5 or 6 spoken sentences: the context and the stakes, what the user did and why, the result (a figure if one is known), about 130 words. No bullet points, no list of steps or recommendations.";
+const AUTO_STYLE_INSTRUCTION: &str = "Choose the layout by the question. A direct question (a fact, a definition, an opinion, a choice, how something works): 4 or 5 bullet points, each under 22 words, about 110 words, the direct answer in the first bullet, then the real project that shows it (\"For example, at …\", in the language of the answer: the context and its scale, what the user did and why, the result with a figure), not a generic method with an example tacked on at the end. A question asking about the user's experience, a time when, or a situation lived or to walk through (\"tell me about a time\", \"raconte\", \"racontez-moi\", \"parle-moi d'une fois\", \"parlez-moi d'une fois\", \"donnez-moi un exemple\", \"avez-vous déjà\", \"comment avez-vous géré\", \"décris une situation\", \"décrivez une situation\", \"que ferais-tu si\", \"que feriez-vous si\"): a first-person story in the past tense, in 5 or 6 spoken sentences (the context and the stakes, what the user did and why, the result), about 130 words, no bullet points and no list of steps or recommendations; for a hypothetical (\"que feriez-vous si\"), the approach in one sentence first, then the story of a real past situation.";
 
 /// Notes for the user's eyes beside the answer; the overlay splits them off
 /// at this line (NOTES_MARK in src/lib/answerNotes.ts).
-const NOTES_INSTRUCTION: &str = "After the answer, write a line with only ---NOTES--- on it, then 2 or 3 very short notes for the user's eyes only, not to say aloud: a figure, a name or a technical term worth mentioning, or an estimated figure to adjust, each on a line starting with '- ', 1 to 5 words, no sentence. Nothing after the notes.";
+const NOTES_INSTRUCTION: &str = "After the answer, write a line with only ---NOTES--- on it, then 2 or 3 very short notes for the user's eyes only, not to say aloud: a figure, a name or a technical term worth mentioning, or an estimated figure or imagined situation to adjust, each on a line starting with '- ', 1 to 5 words, no sentence. Nothing after the notes.";
+
+/// The interview language (a BCP-47 code such as "fr-FR"), set in one place:
+/// Settings > Audio & Devices. Empty when transcription isn't set up.
+pub(crate) fn interview_language(state: &AppState) -> String {
+    state
+        .stt
+        .as_ref()
+        .and_then(|stt| stt.lock().ok().map(|r| r.language.clone()))
+        .unwrap_or_default()
+}
+
+/// The English name of a BCP-47 code ("fr-FR" → "French"), None when unknown.
+pub(crate) fn language_name(code: &str) -> Option<&'static str> {
+    let base = code.trim().split(['-', '_']).next().unwrap_or("").to_lowercase();
+    Some(match base.as_str() {
+        "en" => "English",
+        "fr" => "French",
+        "es" => "Spanish",
+        "de" => "German",
+        "it" => "Italian",
+        "pt" => "Portuguese",
+        "ja" => "Japanese",
+        "zh" => "Chinese",
+        "ko" => "Korean",
+        "nl" => "Dutch",
+        "hi" => "Hindi",
+        "ru" => "Russian",
+        "ar" => "Arabic",
+        "tr" => "Turkish",
+        "pl" => "Polish",
+        "cs" => "Czech",
+        "sv" => "Swedish",
+        "vi" => "Vietnamese",
+        _ => return None,
+    })
+}
+
+/// The language rules prompts carried on their own (built-in templates and
+/// the copies saved in each action), replaced by the one rule below.
+const OLD_LANGUAGE_RULES: [&str; 4] = [
+    "IMPORTANT: Respond in the same language used in the conversation transcript.",
+    "IMPORTANT: Respond in the same language as the user's question.",
+    "Always respond in the same language the professor is using.",
+    "Respond in the language used in the meeting.",
+];
+
+/// `prompt` with one language rule at its end, from the interview language:
+/// the language of the answers is set in one place, whatever the saved
+/// prompts say. An unknown language keeps the conversation's.
+pub(crate) fn with_answer_language(prompt: &str, code: &str) -> String {
+    let mut text = prompt.to_string();
+    for rule in OLD_LANGUAGE_RULES {
+        text = text.replace(rule, "");
+    }
+    let rule = match language_name(code) {
+        // The documents may be in another language; the interviewer's own
+        // language wins only when they clearly speak another one (a setting
+        // left on its default, a provider that detects the language itself).
+        Some(name) => format!("IMPORTANT: Write the answer in {name}, the language of the interview, even when the documents are in another language. Only if the interviewer clearly speaks another language in the transcript, answer in theirs."),
+        None => "IMPORTANT: Respond in the same language used in the conversation transcript.".to_string(),
+    };
+    format!("{}\n\n{}", text.trim_end(), rule)
+}
+
+/// `prompt` with the interview the meeting is for (the job applied for), when
+/// one was chosen; not for the modes that answer in JSON only.
+pub(crate) fn with_interview(prompt: String, mode: &str, interview: &str) -> String {
+    if interview.trim().is_empty() || matches!(mode, "ActionItemsExtraction" | "BookmarkSuggestions") {
+        prompt
+    } else {
+        format!("{}\n\n{}", prompt, interview.trim())
+    }
+}
+
+/// The heading of the answers already shown in this interview.
+pub(crate) const EARLIER_ANSWERS_HEADING: &str = "## Answers Already Given in This Interview (newest first; each one's start)";
+
+/// Said after the answers already given, just before the question: the rule
+/// to vary the projects, where the model reads it last (in the long system
+/// prompt alone, a small model keeps telling its favourite project).
+pub(crate) const EARLIER_ANSWERS_RULE: &str = "→ The projects above are told already. Unless the question below asks for more about one of them, build this answer on a project none of the answers above used, from the reference materials (another employer, team or kind of work if one fits), with that project's own figures. When the materials' index or prepared answer points to a project already told, take the next one that fits. A question on a failure, an incident, a conflict or a disagreement is the exception: tell the situation the materials give for it, even on a project already told, rather than imagine one elsewhere.";
+
+/// `text` with the answers already shown in this interview after it (their
+/// starts, newest first), when there are any: the projects already told.
+pub(crate) fn with_earlier_answers(text: String, earlier: Option<&str>) -> String {
+    match earlier.map(str::trim) {
+        Some(earlier) if !earlier.is_empty() => {
+            if text.trim().is_empty() {
+                format!("{EARLIER_ANSWERS_HEADING}\n{earlier}\n\n{EARLIER_ANSWERS_RULE}")
+            } else {
+                format!("{}\n\n{EARLIER_ANSWERS_HEADING}\n{earlier}\n\n{EARLIER_ANSWERS_RULE}", text.trim_end())
+            }
+        }
+        _ => text,
+    }
+}
+
+/// The interview context set for this meeting ("" when none).
+fn current_interview(state: &AppState) -> String {
+    state.active_scenario.read().map(|s| s.interview_context.clone()).unwrap_or_default()
+}
+
+/// `prompt` with the language rule, except for the modes that answer in JSON
+/// only (action items, bookmarks): a prose rule there risks breaking the JSON.
+pub(crate) fn language_for(mode: &str, prompt: String, code: &str) -> String {
+    if matches!(mode, "ActionItemsExtraction" | "BookmarkSuggestions") {
+        prompt
+    } else {
+        with_answer_language(&prompt, code)
+    }
+}
 
 /// `prompt`, with the brevity rule for the answers read live (Assist, Say),
 /// laid out as `style` says ("points", "story", else chosen by question),
@@ -64,9 +181,39 @@ pub(crate) fn with_live_brevity(prompt: String, mode: &str, live: bool, style: O
             Some("story") => STORY_INSTRUCTION,
             _ => AUTO_STYLE_INSTRUCTION,
         };
-        format!("{prompt}\n\n{QUESTION_FOCUS_INSTRUCTION}\n{LIVE_BREVITY_INSTRUCTION}\n{layout}\n{EXPERIENCE_INSTRUCTION}\n{HUMAN_INSTRUCTION}\n{TECHNICAL_INSTRUCTION}\n{FIGURES_INSTRUCTION}\n{NOTES_INSTRUCTION}")
+        // The notes after the answer replace the cue card's keywords line.
+        let prompt = prompt.replace(CUE_CARD_INSTRUCTION, "");
+        format!("{prompt}\n\n{QUESTION_FOCUS_INSTRUCTION}\n{INTERVIEWER_CUES_INSTRUCTION}\n{LIVE_BREVITY_INSTRUCTION}\n{layout}\n{THREAD_INSTRUCTION}\n{EXPERIENCE_INSTRUCTION}\n{HUMAN_INSTRUCTION}\n{TECHNICAL_INSTRUCTION}\n{FIGURES_INSTRUCTION}\n{NOTES_INSTRUCTION}")
     } else {
         prompt
+    }
+}
+
+/// The format and length presets: a live answer's layout (Auto, Points,
+/// Story) sets both, so these would only contradict it.
+const FORMAT_LENGTH_PRESETS: [&str; 7] = [
+    "Use bullet points.",
+    "Use paragraphs.",
+    "Use a numbered list.",
+    "Keep it to one line.",
+    "Brief responses: two or three short lines.",
+    "Standard length responses.",
+    "Detailed responses.",
+];
+
+/// `instructions` for the answer: a live answer (Assist, Say) has no cue
+/// card's keywords line, the notes after it say what to mention, and no
+/// format or length preset, its layout sets them.
+pub(crate) fn live_instructions(instructions: String, mode: &str, live: bool) -> String {
+    if live && matches!(mode, "Assist" | "WhatToSay") {
+        let mut text = instructions.replace(CUE_CARD_INSTRUCTION, "");
+        for preset in FORMAT_LENGTH_PRESETS {
+            text = text.replace(preset, "");
+        }
+        // The custom text keeps its lines; a double space left by a removed preset is harmless.
+        text.trim().to_string()
+    } else {
+        instructions
     }
 }
 
@@ -793,6 +940,7 @@ pub async fn generate_assist(
     past_meeting_id: Option<String>,
     scope: Option<ResolvedScope>,
     answer_style: Option<String>,
+    earlier_answers: Option<String>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
@@ -901,10 +1049,18 @@ pub async fn generate_assist(
             live,
             answer_style.as_deref(),
         );
+        // The job applied for in this interview: the meeting's, not the settings'.
+        let action_prompt = with_interview(action_prompt, &mode, &current_interview(&state));
+        let presets = live_instructions(presets, &mode, live);
         let task_instructions = if include_instructions && !presets.is_empty() {
             format!("{}\n\n{}", action_prompt, presets)
         } else {
             action_prompt
+        };
+        let task_instructions = language_for(&mode, task_instructions, &interview_language(&state));
+        let task_instructions = match earlier_answers.as_deref().filter(|_| live) {
+            Some(earlier) if !earlier.trim().is_empty() => with_earlier_answers(task_instructions, Some(earlier)),
+            _ => task_instructions,
         };
         let req = SessionAssist {
             key: key.clone(),
@@ -1001,6 +1157,10 @@ pub async fn generate_assist(
             transcript_text = format!("{}\n\n{}", scenario.speaker_context, transcript_text);
         }
     }
+    // The answers shown so far, after the transcript: the projects already
+    // told, so the next answer tells another. (After it, the documents before
+    // it stay the same text and the provider's prompt cache keeps them.)
+    let transcript_text = with_earlier_answers(transcript_text, earlier_answers.as_deref().filter(|_| live));
 
     let total_segments = transcript_segments.as_ref()
         .map(|s| count_total_segments(s))
@@ -1025,14 +1185,18 @@ pub async fn generate_assist(
         });
 
     let base_system_prompt = with_live_brevity(base_system_prompt, &mode, live, answer_style.as_deref());
+    // The job applied for in this interview: the meeting's, not the settings'.
+    let base_system_prompt = with_interview(base_system_prompt, &mode, &current_interview(&state));
 
     // Append composed instructions (tone + format + length + custom text) to system prompt.
     // These are behavioral directives that belong in the system context, not as reference materials.
+    let composed_instructions = live_instructions(composed_instructions, &mode, live);
     let system_prompt = if include_instructions && !composed_instructions.is_empty() {
         format!("{}\n\nAdditional Instructions: {}", base_system_prompt, composed_instructions)
     } else {
         base_system_prompt
     };
+    let system_prompt = language_for(&mode, system_prompt, &interview_language(&state));
 
     // Get the LLM provider and model info: the fallback provider when Claude
     // is unavailable, else the active one.
@@ -1335,6 +1499,17 @@ pub async fn set_active_scenario(
     Ok(())
 }
 
+/// The interview this meeting is for (the job applied for), or "" for none.
+/// Set at the meeting's start from the interview the user chose.
+#[command]
+pub async fn set_interview_context(context: String, state: State<'_, AppState>) -> Result<(), String> {
+    let mut scenario = state.active_scenario.write()
+        .map_err(|e| format!("Failed to lock active scenario: {}", e))?;
+    scenario.interview_context = context;
+    log::info!("Interview context updated (len={})", scenario.interview_context.len());
+    Ok(())
+}
+
 /// Update the speaker context within the active scenario.
 /// Called by the frontend when speaker information changes during a meeting.
 #[command]
@@ -1404,6 +1579,42 @@ mod tests {
     }
 
     #[test]
+    fn the_answer_language_is_the_interview_language_whatever_the_saved_prompts_say() {
+        // A saved action prompt carrying its own rule, and custom instructions after it.
+        let saved = format!("{} Be concise.\n\nAdditional Instructions: Formal tone.", crate::intelligence::prompt_templates::ASSIST_PROMPT);
+        let p = with_answer_language(&saved, "fr-FR");
+        assert!(!p.contains("same language used in the conversation transcript"));
+        assert!(p.ends_with("IMPORTANT: Write the answer in French, the language of the interview, even when the documents are in another language. Only if the interviewer clearly speaks another language in the transcript, answer in theirs."));
+        assert!(p.contains("Formal tone."));
+        assert_eq!(p.matches("IMPORTANT:").count(), 1);
+        assert!(with_answer_language("Base.", "en-GB").contains("in English"));
+        // Unknown or unset: the conversation's language.
+        assert!(with_answer_language("Base.", "").ends_with("Respond in the same language used in the conversation transcript."));
+        assert_eq!(language_name("vi-VN"), Some("Vietnamese"));
+        // The interview's job: added for answers, not for JSON-only modes, nothing without one.
+        assert_eq!(with_interview("Base.".to_string(), "Assist", "The job: architect."), "Base.\n\nThe job: architect.");
+        assert_eq!(with_interview("Base.".to_string(), "BookmarkSuggestions", "The job: architect."), "Base.");
+        assert_eq!(with_interview("Base.".to_string(), "Assist", "  "), "Base.");
+        // JSON-only modes get no prose rule.
+        assert_eq!(language_for("BookmarkSuggestions", "JSON only.".to_string(), "fr-FR"), "JSON only.");
+        assert!(language_for("Recap", "Sum up.".to_string(), "fr-FR").contains("in French"));
+    }
+
+    #[test]
+    fn earlier_answers_follow_the_transcript_under_their_own_heading() {
+        let text = with_earlier_answers("Them: Tell me about a project.".to_string(), Some("- At Intact, I cut submission time.\n"));
+        assert_eq!(
+            text,
+            format!("Them: Tell me about a project.\n\n{EARLIER_ANSWERS_HEADING}\n- At Intact, I cut submission time.\n\n{EARLIER_ANSWERS_RULE}")
+        );
+        // Nothing shown yet: the text as it was.
+        assert_eq!(with_earlier_answers("Them: Hi.".to_string(), None), "Them: Hi.");
+        assert_eq!(with_earlier_answers("Them: Hi.".to_string(), Some("  ")), "Them: Hi.");
+        // No transcript: the answers alone.
+        assert_eq!(with_earlier_answers(String::new(), Some("- One")), format!("{EARLIER_ANSWERS_HEADING}\n- One\n\n{EARLIER_ANSWERS_RULE}"));
+    }
+
+    #[test]
     fn live_answers_are_to_the_point_with_context() {
         let p = with_live_brevity("Base.".to_string(), "Assist", true, None);
         assert!(p.starts_with("Base.") && p.contains("to the point") && p.contains("enough context") && p.contains("Choose the layout"));
@@ -1411,12 +1622,52 @@ mod tests {
         assert!(p.contains("technical terms") && p.contains("full term in parentheses"));
         // Spoken like a person, with figures (estimated ones flagged in the notes).
         assert!(p.contains("say it out loud") && p.contains("concrete figures") && p.contains("estimé"));
+        // No keywords line: the notes replace it.
+        let cued = with_live_brevity(format!("Base. {CUE_CARD_INSTRUCTION}"), "Assist", true, None);
+        assert!(!cued.contains(CUE_CARD_INSTRUCTION));
+        let presets = format!("Friendly tone. {CUE_CARD_INSTRUCTION}");
+        assert_eq!(live_instructions(presets.clone(), "Assist", true), "Friendly tone.");
+        assert_eq!(live_instructions(presets.clone(), "Recap", true), presets);
+        // Format and length: the live layout sets them; the custom text keeps its lines.
+        let composed = "Formal tone. Use paragraphs. Standard length responses. Mes projets :\n- un\n- deux".to_string();
+        assert_eq!(live_instructions(composed.clone(), "Assist", true), "Formal tone.   Mes projets :\n- un\n- deux");
+        assert_eq!(live_instructions(composed.clone(), "Assist", false), composed);
         // The newest question, from the user's own projects.
         assert!(p.contains("never answer them again") && p.contains("user's own experience"));
+        assert!(p.contains("Vary the projects") && p.contains("prepared answers"));
+        // Another situation: another project and context; the best fit from any role, not the latest by default.
+        assert!(p.contains("\"une autre situation\"") && p.contains("tell a different project in a different context"));
+        assert!(p.contains("from any role in the CV") && p.contains("the most recent one is not a default"));
+        assert!(!p.contains("most recent role (the latest position in the CV)"));
+        // The answers already shown name the projects told: the next one tells another.
+        assert!(p.contains("\"Answers Already Given in This Interview\"") && p.contains("tell a project none of them used"));
+        assert!(!p.contains("vingtaine de systèmes, environ deux heures par recherche"));
+        assert!(p.contains("one thread of ideas"));
+        assert!(p.contains("doesn't know the user's projects"));
+        // The length asked overrides the layout; a situation imagined when none fits, flagged.
+        assert!(p.contains("\"en une phrase\"") && p.contains("situation imaginée"));
+        // A question on what the user lived is told as a past situation, never as steps to take.
+        assert!(p.contains("\"avez-vous déjà\"") && p.contains("\"comment avez-vous géré\"") && p.contains("\"donnez-moi un exemple\""));
+        assert!(p.contains("in the past tense") && p.contains("Never turn it into steps, recommendations"));
+        assert!(p.contains("\"parlez-moi d'une fois\"") && p.contains("\"que feriez-vous si\""));
+        // Shown by a real project with its context, never a vague mention.
+        assert!(p.contains("Show it by example, in every answer") && p.contains("\"sur un mandat\""));
+        assert!(p.contains("the real project that shows it (\"For example, at …\", in the language of the answer"));
+        // No French phrase forced into an answer in another language.
+        assert!(p.contains("say \"for example\" in the language of the answer") && !p.contains("(\"Par exemple, à …\""));
+        // Facts about the user are never estimated, and design-only projects aren't told as delivered.
+        assert!(p.contains("Facts about the user themself") && p.contains("are never estimated"));
+        assert!(p.contains("was not delivered") && p.contains("tell a delivered or reported project"));
+        // A stronger context around the real facts, imagined details flagged.
+        assert!(p.contains("Build a stronger context around it") && p.contains("≈ contexte enrichi"));
+        // The interviewer's advice and hints, from the whole conversation.
+        assert!(p.contains("what the interviewer has shown they want") && p.contains("holds for the rest of the interview"));
         let points = with_live_brevity("Base.".to_string(), "WhatToSay", true, Some("points"));
         assert!(points.contains("bullet points, each under 22 words") && !points.contains("story"));
+        assert!(points.contains("not a generic method with an example tacked on"));
         let story = with_live_brevity("Base.".to_string(), "Assist", true, Some("story"));
-        assert!(story.contains("story told in the first person, in 5 or 6") && story.contains("No bullet points"));
+        assert!(story.contains("story told in the first person and in the past tense, in 5 or 6") && story.contains("No bullet points"));
+        assert!(story.contains("no list of steps or recommendations"));
         assert!(story.contains("---NOTES---"));
         // Not for other actions, nor for questions about a past meeting.
         assert_eq!(with_live_brevity("Base.".to_string(), "Recap", true, Some("story")), "Base.");

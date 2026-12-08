@@ -1,4 +1,6 @@
 pub mod audio_commands;
+pub mod calendar_commands;
+pub mod profile_commands;
 pub mod claude_cli_commands;
 pub mod context_commands;
 pub mod credential_commands;
@@ -19,3 +21,5 @@ pub mod translation_commands;
 pub mod translation_model_commands;
 pub mod tray_commands;
 pub mod updater_commands;
+#[cfg(test)]
+mod interview_sim;

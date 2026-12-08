@@ -152,7 +152,7 @@ describe("UpdateDialog", () => {
   it("links to the full notes of the exact release", async () => {
     openWith();
     fireEvent.click(screen.getByRole("button", { name: /full release notes/i }));
-    expect(openExternal).toHaveBeenCalledWith("https://github.com/naxhq/NexQ/releases/tag/v2.34.0");
+    expect(openExternal).toHaveBeenCalledWith("https://github.com/xhics/NexQ/releases/tag/v2.34.0");
   });
 
   it("Later closes it without installing and keeps the update ready", async () => {

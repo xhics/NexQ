@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAIActionsStore } from "../stores/aiActionsStore";
 import { useConfigStore } from "../stores/configStore";
+import { ANSWER_STYLES } from "../lib/answerStyles";
+import { ScenarioSettings } from "./ScenarioSettings";
+import { Advanced } from "./Advanced";
+import { jobBlockOf, styleBlockOf, withJobBlock, withStyleBlock } from "../stores/storyStore";
+import { DEFAULT_CONTEXT_SCOPE, scopeChipLabel } from "../lib/contextScope";
 import type { ActionConfig, InstructionPresets } from "../lib/types";
 import {
   ChevronDown,
@@ -431,10 +436,14 @@ export function AIActionsSettings() {
               </div>
             </div>
 
+            {/* Live answer layout: the same setting as the compact box's switch */}
+            <LiveLayout />
+
+            <Advanced id="ai-style" inline label="More style options" hint="format, length, cue card, perspective">
             {/* Format */}
             <div>
               <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                Format
+                Format <span className="font-normal text-muted-foreground/50">(not for live answers: their layout sets it)</span>
                 <HelpButton id="format" activeId={openHelp} onToggle={toggleHelp} />
               </label>
               {openHelp === "format" && <HelpPanel id="format" />}
@@ -458,7 +467,7 @@ export function AIActionsSettings() {
             {/* Length */}
             <div>
               <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                Length
+                Length <span className="font-normal text-muted-foreground/50">(not for live answers)</span>
                 <HelpButton id="length" activeId={openHelp} onToggle={toggleHelp} />
               </label>
               {openHelp === "length" && <HelpPanel id="length" />}
@@ -482,7 +491,7 @@ export function AIActionsSettings() {
             {/* Cue card */}
             <div>
               <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                Cue card
+                Cue card <span className="font-normal text-muted-foreground/50">(not for live answers: they end with notes)</span>
                 <HelpButton id="cue" activeId={openHelp} onToggle={toggleHelp} />
               </label>
               {openHelp === "cue" && <HelpPanel id="cue" />}
@@ -537,6 +546,8 @@ export function AIActionsSettings() {
               </div>
             )}
 
+            </Advanced>
+
             <div className="h-px bg-border/20" />
 
             {/* Additional Instructions */}
@@ -552,11 +563,9 @@ export function AIActionsSettings() {
                 </div>
               </div>
               {openHelp === "instructions" && <HelpPanel id="instructions" />}
-              <textarea
-                rows={3}
-                value={configs.customInstructions}
-                onChange={(e) => handleCustomInstructionsChange(e.target.value)}
-                placeholder="Add extra instructions beyond the presets above..."
+              <OwnInstructions
+                instructions={configs.customInstructions}
+                onChange={handleCustomInstructionsChange}
                 className="mt-2 w-full resize-none rounded-lg border border-border/50 bg-secondary/30 px-3 py-2.5 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
               />
             </div>
@@ -607,6 +616,34 @@ export function AIActionsSettings() {
                       label="Toggle auto-answer"
                     />
                   </div>
+                  {/* Its options, grouped under it: only while Auto-Answer is on */}
+                  <div className={configs.globalDefaults.autoTrigger ? "mt-1 ml-1 border-l border-primary/20 pl-3" : ""}>
+                  {configs.globalDefaults.autoTrigger && (
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="text-xs text-muted-foreground/70">Answer with</span>
+                      <div className="flex overflow-hidden rounded-md border border-border/30" role="radiogroup" aria-label="Auto-Answer action">
+                        {([["Assist", "Assist"], ["WhatToSay", "Say (words to speak)"]] as const).map(([mode, label]) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={(configs.globalDefaults.autoAnswerMode ?? "Assist") === mode}
+                            onClick={() => updateGlobalDefaults({ autoAnswerMode: mode })}
+                            className={`px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              (configs.globalDefaults.autoAnswerMode ?? "Assist") === mode
+                                ? "bg-primary/15 text-primary"
+                                : "text-muted-foreground/60 hover:text-foreground"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {configs.globalDefaults.autoTrigger && (
+                    <div className="mt-2">
+                      <Advanced id="ai-auto" inline label="Fine-tune" hint="when to answer, start early, unclear turns">
                   {configs.globalDefaults.autoTrigger && (
                     <div className="mt-2 flex items-center justify-between">
                       <span className="text-xs text-muted-foreground/70">Answer when</span>
@@ -654,33 +691,15 @@ export function AIActionsSettings() {
                       />
                     </div>
                   )}
-                  {configs.globalDefaults.autoTrigger && (
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground/70">Answer with</span>
-                      <div className="flex overflow-hidden rounded-md border border-border/30" role="radiogroup" aria-label="Auto-Answer action">
-                        {([["Assist", "Assist"], ["WhatToSay", "Say (words to speak)"]] as const).map(([mode, label]) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            role="radio"
-                            aria-checked={(configs.globalDefaults.autoAnswerMode ?? "Assist") === mode}
-                            onClick={() => updateGlobalDefaults({ autoAnswerMode: mode })}
-                            className={`px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                              (configs.globalDefaults.autoAnswerMode ?? "Assist") === mode
-                                ? "bg-primary/15 text-primary"
-                                : "text-muted-foreground/60 hover:text-foreground"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
+                      </Advanced>
                     </div>
                   )}
+                  </div>
                 </fieldset>
                 {openHelp === "autoTrigger" && <HelpPanel id="autoTrigger" />}
               </div>
 
+              <Advanced id="ai-temperature" inline label="Model temperature">
               <div className="h-px bg-border/20" />
 
               {/* Temperature */}
@@ -715,9 +734,15 @@ export function AIActionsSettings() {
                 </fieldset>
                 {cliActive && <CliUnusedHint />}
               </div>
+              </Advanced>
             </div>
           </div>
 
+        </div>
+      </div>
+
+      {/* Everything else, folded: how much context, the actions themselves, scenarios */}
+      <Advanced id="ai-more" label="Advanced settings" hint="context window, actions and their prompts, scenarios">
           {/* Context Window */}
           <div className="rounded-xl border border-border/30 bg-card/50 p-4">
             <SectionHeader
@@ -727,6 +752,7 @@ export function AIActionsSettings() {
             />
 
             <div className="space-y-4">
+              <ScopeOverride />
               {/* Transcript Window */}
               <div>
                 <fieldset disabled={cliActive} className={`min-w-0 ${cliActive ? "opacity-50" : ""}`}>
@@ -781,9 +807,6 @@ export function AIActionsSettings() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
       {/* ═══ Actions (full width) ═══ */}
       <div className="rounded-xl border border-border/30 bg-card/50 p-4">
         <SectionHeader
@@ -904,6 +927,17 @@ export function AIActionsSettings() {
           )}
         </div>
       </div>
+
+      {/* Scenarios: the meeting's context, summary and question detection (not how answers are written) */}
+      <details className="rounded-xl border border-border/30 bg-card/50 p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-foreground">
+          Scenarios <span className="font-normal text-xs text-muted-foreground">— meeting context, summary and question detection</span>
+        </summary>
+        <div className="mt-4">
+          <ScenarioSettings />
+        </div>
+      </details>
+      </Advanced>
     </div>
   );
 }
@@ -1225,5 +1259,103 @@ function ActionCard({
         </div>
       )}
     </div>
+  );
+}
+
+/** How live answers are laid out (Auto, Points, Story): also switched from the compact box. */
+function LiveLayout() {
+  const answerStyle = useConfigStore((s) => s.answerStyle ?? "auto");
+  const setAnswerStyle = useConfigStore((s) => s.setAnswerStyle);
+  return (
+    <div>
+      <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">Live answer layout</label>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Live answer layout">
+        {ANSWER_STYLES.map((opt) => (
+          <button
+            key={opt.style}
+            type="button"
+            role="radio"
+            aria-checked={answerStyle === opt.style}
+            title={opt.title}
+            onClick={() => setAnswerStyle(opt.style)}
+            className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer transition-colors duration-150 ${
+              answerStyle === opt.style
+                ? "bg-primary/20 text-primary ring-1 ring-primary/20"
+                : "text-muted-foreground hover:bg-accent/50"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * How much of the transcript the AI reads is set here, per action; the
+ * overlay's scope picker, when kept on another choice, overrides it for
+ * every action: said here, with the way back.
+ */
+function ScopeOverride() {
+  const scope = useConfigStore((s) => s.contextScope ?? DEFAULT_CONTEXT_SCOPE);
+  const sticky = useConfigStore((s) => s.contextScopeSticky);
+  const setContextScope = useConfigStore((s) => s.setContextScope);
+  if (scope.kind === "default" || !sticky) return null;
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning">
+      <span>
+        The overlay&apos;s scope picker is kept on &ldquo;{scopeChipLabel(scope)}&rdquo;: it replaces the transcript window below for every action.
+      </span>
+      <button
+        type="button"
+        onClick={() => setContextScope({ ...scope, kind: "default" })}
+        className="ml-auto shrink-0 rounded-md bg-warning/15 px-2 py-0.5 font-semibold hover:bg-warning/25"
+      >
+        Use the window below
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Your own instructions, without the blocks Prepared Answers writes (the job
+ * applied for, your learnt style): those are edited in one place, there, and
+ * kept as they are when you type here.
+ */
+function OwnInstructions({ instructions, onChange, className }: { instructions: string; onChange: (text: string) => void; className: string }) {
+  const job = jobBlockOf(instructions);
+  const style = styleBlockOf(instructions);
+  const own = withStyleBlock(withJobBlock(instructions, ""), "");
+  // What you type, spaces and line ends included (the stored text is trimmed).
+  const [draft, setDraft] = useState(own);
+  useEffect(() => {
+    // Compared as stored (blank lines collapsed), so typing never resets the field.
+    if (draft.replace(/\n{3,}/g, "\n\n").trim() !== own) setDraft(own);
+    // Only when the stored text changes elsewhere.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [own]);
+  const blocks = withStyleBlock(withJobBlock("", job), style);
+  return (
+    <>
+      <textarea
+        rows={4}
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onChange(blocks ? (e.target.value.trim() ? `${e.target.value}
+
+${blocks}` : blocks) : e.target.value);
+        }}
+        placeholder="Add extra instructions beyond the presets above..."
+        className={className}
+      />
+      {(job || style) && (
+        <p className="mt-1.5 text-meta text-muted-foreground/70">
+          Also sent with them:{" "}
+          {[job && "the job applied for", style && "your learnt style"].filter(Boolean).join(" and ")}.
+        </p>
+      )}
+    </>
   );
 }

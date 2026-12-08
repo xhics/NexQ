@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
+import { ANSWER_STYLES } from "../lib/answerStyles";
 import { AnswerMarkdown } from "./CueLine";
-import { PreparedStory, usePreparedStory } from "./PreparedStory";
 import { useSaidSinceAnswer } from "../hooks/useSaidSinceAnswer";
 import { answerTimeColor, formatAnswerTime, useAnswerTimer } from "../hooks/useAnswerTimer";
 import { Maximize2, Eye, Pause, Play, Headphones, ScreenShare, ScreenShareOff, List, BookOpen, Sparkles, StickyNote } from "lucide-react";
@@ -11,7 +11,7 @@ import { useQuestionStore } from "../stores/questionStore";
 import { useReadingScroll } from "../hooks/useReadingScroll";
 import { splitNotes } from "../lib/answerNotes";
 import { useStreamStore } from "../stores/streamStore";
-import { useConfigStore, type AnswerStyle } from "../stores/configStore";
+import { useConfigStore } from "../stores/configStore";
 
 /** Compact box size, and the overlay's normal minimum to restore. */
 export const COMPACT_SIZE = { width: 760, height: 130 };
@@ -22,11 +22,6 @@ const OPACITY_PRESETS = [0.02, 0.2, 0.53, 0.8];
 const FONT_MIN = 8;
 const FONT_MAX = 32;
 /** How the next answers are laid out, in the order the button cycles. */
-const STYLES: { style: AnswerStyle; label: string; title: string }[] = [
-  { style: "auto", label: "Auto", title: "Layout by question: points for a direct question, a story to tell an experience" },
-  { style: "points", label: "Points", title: "Points: short bullet points, for direct questions" },
-  { style: "story", label: "Story", title: "Story: a short first-person story, to tell an experience or a scenario" },
-];
 const SPEEDS = [6, 10, 14, 20, 30, 45];
 const RATES = [1, 1.15, 1.3, 1.5, 1.75];
 
@@ -179,11 +174,9 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
   }, []);
 
   // Starts at the top and moves at reading pace, not to the newest words.
-  // A prepared story for the question shows first, at once.
-  const prepared = usePreparedStory();
   const answerMs = useAnswerTimer();
   const said = useSaidSinceAnswer();
-  const reading = useReadingScroll(scrollRef, content, prepared.story?.id ?? null, speed);
+  const reading = useReadingScroll(scrollRef, content, null, speed);
   const showNotes = useConfigStore((s) => s.showNotes ?? true);
   const setShowNotes = useConfigStore((s) => s.setShowNotes);
 
@@ -203,8 +196,8 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
     setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, at + step))]);
   };
 
-  const styleAt = Math.max(0, STYLES.findIndex((s) => s.style === answerStyle));
-  const style = STYLES[styleAt];
+  const styleAt = Math.max(0, ANSWER_STYLES.findIndex((s) => s.style === answerStyle));
+  const style = ANSWER_STYLES[styleAt];
   const StyleIcon = style.style === "points" ? List : style.style === "story" ? BookOpen : Sparkles;
 
   // What the engine is doing; nothing while the answer is being written.
@@ -239,7 +232,7 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
             {speechRate.toFixed(2).replace(/0$/, "")}×
           </button>
         )}
-        <button type="button" onClick={() => setAnswerStyle(STYLES[(styleAt + 1) % STYLES.length].style)}
+        <button type="button" onClick={() => setAnswerStyle(ANSWER_STYLES[(styleAt + 1) % ANSWER_STYLES.length].style)}
           className={`${btn} flex items-center gap-0.5 text-[9px] font-semibold`}
           title={`${style.title} — click to change (next answers)`} aria-label={`Answer layout: ${style.label}`}>
           <StyleIcon className="h-3 w-3" />{style.label}
@@ -300,11 +293,6 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
       {/* The buttons' row shows on hover: the text moves down under it rather than hide behind it. */}
       <div className="flex min-h-0 flex-1 transition-[padding] duration-150 group-hover:pt-6">
       <div ref={scrollRef} {...reading} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-3 py-2" style={{ scrollbarWidth: "none" }} aria-live="polite">
-        {prepared.story && (
-          <div style={{ color, textShadow: "0 1px 2px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.6)" }}>
-            <PreparedStory story={prepared.story} fontSize={fontSize + 3} onHide={prepared.hide} said={said} />
-          </div>
-        )}
         {error ? (
           <p className="text-xs text-destructive/80">{error}</p>
         ) : content ? (
@@ -317,7 +305,8 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
           </div>
         ) : null}
       </div>
-      {showNotes && notes.length > 0 && <NotesBlock notes={notes} fontSize={fontSize + 1} />}
+      {/* Always in place (not only once notes come): the text beside it doesn't move. */}
+      {showNotes && <NotesBlock notes={notes} fontSize={fontSize + 1} />}
       </div>
     </div>
   );
@@ -327,16 +316,17 @@ export function CompactAnswer({ onExit }: { onExit: () => void }) {
 function NotesBlock({ notes, fontSize }: { notes: string[]; fontSize: number }) {
   return (
     <aside
-      className="min-h-0 w-[34%] max-w-[300px] shrink-0 overflow-y-auto border-l border-sky-300/40 px-3 py-2"
+      className="min-h-0 w-[34%] max-w-[300px] shrink-0 overflow-y-auto border-l border-yellow-300/40 px-3 py-2"
       style={{ scrollbarWidth: "none", textShadow: "0 1px 2px rgba(0,0,0,0.9), 0 0 4px rgba(0,0,0,0.6)" }}
       role="complementary" aria-label="Notes"
     >
-      <div className="mb-0.5 flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider text-sky-300">
+      <div className="mb-0.5 flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider text-yellow-300">
         <StickyNote className="h-2.5 w-2.5" />Notes
       </div>
+      {notes.length === 0 && <p className="text-yellow-200/40" style={{ fontSize: `${fontSize}px` }}>…</p>}
       <ul className="space-y-0.5">
         {notes.map((n, i) => (
-          <li key={i} className="text-sky-100" style={{ fontSize: `${fontSize}px`, lineHeight: 1.35 }}>· {n}</li>
+          <li key={i} className="text-yellow-200" style={{ fontSize: `${fontSize}px`, lineHeight: 1.35 }}>· {n}</li>
         ))}
       </ul>
     </aside>

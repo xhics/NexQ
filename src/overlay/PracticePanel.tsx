@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useConfigStore } from "../stores/configStore";
+import { languageLabel } from "../lib/sttLanguages";
 import { GraduationCap, Loader2, Mic, SkipForward, Square } from "lucide-react";
 import { parsePracticeResult, practiceQuestions, usePracticeStore } from "../stores/practiceStore";
-import { useStoryStore } from "../stores/storyStore";
+import { activeStories, useStoryStore } from "../stores/storyStore";
 import { useQuestionStore } from "../stores/questionStore";
 import { useTranscriptStore } from "../stores/transcriptStore";
 import { speakOnce, stopSpeaking } from "../hooks/useLiveSpeech";
@@ -14,7 +16,7 @@ const MIN_ANSWER_WORDS = 8;
 export async function startPractice(): Promise<void> {
   await useStoryStore.getState().load();
   useQuestionStore.getState().setPaused(true);
-  usePracticeStore.getState().start(practiceQuestions(useStoryStore.getState().stories));
+  usePracticeStore.getState().start(practiceQuestions(activeStories(useStoryStore.getState())));
 }
 
 export function stopPractice(): void {
@@ -85,7 +87,7 @@ export function PracticePanel() {
     store.setPhase("scoring");
     try {
       const { scorePracticeAnswer } = await import("../lib/ipc");
-      const text = await scorePracticeAnswer(q.question, answer, q.reference ?? null, "French");
+      const text = await scorePracticeAnswer(q.question, answer, q.reference ?? null, languageLabel(useConfigStore.getState().sttLanguage));
       const parsed = parsePracticeResult(text);
       usePracticeStore.getState().setResult(parsed);
       void speakOnce(`${String(parsed.score).replace(".", ",")} sur dix. ${parsed.feedback}`);

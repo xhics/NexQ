@@ -166,6 +166,14 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
           template.summary_prompt,
           template.question_detection_prompt
         );
+
+        // The job applied for: the chosen interview's, for an interview
+        // meeting only (each interview has its own; none in the settings).
+        const { useStoryStore, activeInterview, interviewContext, isInterviewScenario } = await import("./storyStore");
+        await useStoryStore.getState().load();
+        const { setInterviewContext } = await import("../lib/ipc");
+        const forInterview = isInterviewScenario(resolvedScenario, template.name);
+        await setInterviewContext(forInterview ? interviewContext(activeInterview(useStoryStore.getState())) : "");
       } catch { /* non-critical */ }
 
       // 0b. Flush ALL meeting-scoped state up-front, before the speaker store is
@@ -177,7 +185,12 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         console.warn("[meetingStore] Failed to reset meeting-scoped stores:", e);
       }
 
-      // 1. Create meeting record in SQLite
+      // 1. Create meeting record in SQLite, named after the calendar event on
+      // now when there is one (and no name was given), else "Meeting <date>".
+      if (!title?.trim()) {
+        const { calendarEventNow } = await import("../lib/calendar");
+        title = (await calendarEventNow())?.title ?? title;
+      }
       const meeting = await ipcStartMeeting(title);
 
       // 1b. Store mode/scenario in state and persist to DB

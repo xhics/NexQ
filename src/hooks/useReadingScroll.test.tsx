@@ -147,3 +147,59 @@ it("doesn't jump past what you are reading when a part further down is taken for
   box.remove();
   proto.getBoundingClientRect = had;
 });
+
+it("once you have started reading, a pause doesn't run it ahead of you", () => {
+  // A real box (the words can't be measured here: only the pace could move it).
+  const box = document.createElement("div");
+  box.textContent = "une réponse assez longue pour défiler";
+  document.body.appendChild(box);
+  Object.defineProperty(box, "scrollHeight", { value: 1000 });
+  Object.defineProperty(box, "clientHeight", { value: 100 });
+  let words = 0;
+  let quiet = false;
+  renderHook(() => useReadingScroll({ current: box }, box.textContent!, "a", 20, { otherQuiet: () => true, youQuiet: () => quiet, wordsSaid: () => words }));
+  words = 5; // you read the first words out
+  quiet = true; // then pause between two sentences
+  advance(READING_START_DELAY_MS + 5000);
+  expect(box.scrollTop).toBe(0);
+  box.remove();
+});
+
+it("follows where you are in the text, not how many words you said", () => {
+  // 40 words, one per 20 px line, in a 100 px box.
+  const box = document.createElement("div");
+  box.textContent = Array.from({ length: 40 }, (_, i) => `mot${i}`).join(" ");
+  document.body.appendChild(box);
+  Object.defineProperty(box, "scrollHeight", { value: 800 });
+  Object.defineProperty(box, "clientHeight", { value: 100 });
+  box.getBoundingClientRect = () => ({ top: -box.scrollTop }) as DOMRect;
+  const lineOf = (offset: number) => box.textContent!.slice(0, offset).split(" ").length - 1;
+  const proto = Range.prototype as { getBoundingClientRect?: () => DOMRect };
+  const had = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: Range) {
+    return { top: lineOf(this.startOffset) * 20 - box.scrollTop } as DOMRect;
+  };
+  // 10 words of the text read, with 30 "euh" and repeats: 40 words said in all.
+  const spoken = Array.from({ length: 10 }, (_, i) => [`mot${i}`, "euh", "euh", "donc"]).flat();
+  renderHook(() =>
+    useReadingScroll({ current: box }, box.textContent!, "a", 20, { otherQuiet: () => true, youQuiet: () => false, spokenWords: () => spoken }),
+  );
+  advance(20000);
+  // At "mot9" (180 px), shown 45 px down the box: not 40 words in.
+  expect(box.scrollTop).toBeGreaterThan(130);
+  expect(box.scrollTop).toBeLessThanOrEqual(180 - 45);
+  box.remove();
+  proto.getBoundingClientRect = had;
+});
+
+it("in a live answer, doesn't move before you read it out, however long it waits", () => {
+  const box = document.createElement("div");
+  box.textContent = "une réponse assez longue pour défiler";
+  document.body.appendChild(box);
+  Object.defineProperty(box, "scrollHeight", { value: 1000 });
+  Object.defineProperty(box, "clientHeight", { value: 100 });
+  renderHook(() => useReadingScroll({ current: box }, box.textContent!, "a", 20, { otherQuiet: () => true, youQuiet: () => true, spokenWords: () => [] }));
+  advance(READING_START_DELAY_MS * 3);
+  expect(box.scrollTop).toBe(0);
+  box.remove();
+});

@@ -371,11 +371,11 @@ fn setting(app: &AppHandle, key: &str) -> Option<serde_json::Value> {
     app.store(SETTINGS_STORE).ok().and_then(|store| store.get(key))
 }
 
-/// "Automatic updates" preference; defaults to on when unset or unreadable.
+/// "Automatic updates" preference; defaults to off when unset or unreadable.
 fn auto_update_enabled(app: &AppHandle) -> bool {
     setting(app, AUTO_UPDATE_KEY)
         .and_then(|v| v.as_bool())
-        .unwrap_or(true)
+        .unwrap_or(false)
 }
 
 fn skipped_version(app: &AppHandle) -> Option<String> {

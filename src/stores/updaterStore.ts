@@ -76,7 +76,7 @@ const initialState = {
 
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   ...initialState,
-  autoUpdate: true,
+  autoUpdate: false,
   skippedVersion: undefined,
 
   startCheck: () => set({ phase: "checking", error: undefined }),

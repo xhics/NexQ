@@ -23,10 +23,9 @@ async function getStore(): Promise<Store> {
 // Default prompt templates (mirror of Rust prompt_templates.rs)
 const DEFAULT_PROMPTS: Record<string, string> = {
   Assist:
-    "You are an AI meeting assistant. A question has been detected in the meeting. " +
-    "Based on the transcript, uploaded documents, and available context, provide a clear, " +
-    "accurate, and actionable response. Focus on directly addressing the detected question. " +
-    "Be concise but thorough.",
+    "A question has been detected in the meeting. Write the answer the user can give, in the first " +
+    "person, based on the transcript, uploaded documents, and available context. Focus on directly " +
+    "addressing the detected question. Be concise but thorough.",
   WhatToSay:
     "You are a real-time response coach. Based on the recent conversation, suggest exactly " +
     "what the user should say next. Write in first person as if the user would speak it directly. " +
@@ -42,11 +41,11 @@ const DEFAULT_PROMPTS: Record<string, string> = {
     "discussion, or clarify important points. Format as a numbered list. " +
     "Make them specific to what was discussed, not generic.",
   Recap:
-    "Provide a structured summary of the meeting so far. Include:\\n" +
-    "- Key topics discussed\\n" +
-    "- Decisions made\\n" +
-    "- Action items and owners (if mentioned)\\n" +
-    "- Outstanding questions or unresolved points\\n" +
+    "Provide a structured summary of the meeting so far. Include:\n" +
+    "- Key topics discussed\n" +
+    "- Decisions made\n" +
+    "- Action items and owners (if mentioned)\n" +
+    "- Outstanding questions or unresolved points\n" +
     "Use bullet points for scannability. Be factual and concise — do not add interpretation.",
   AskQuestion:
     "The user has a specific question about the meeting or uploaded documents. Answer directly " +
@@ -159,6 +158,22 @@ function composeInstructions(presets: InstructionPresets, custom: string): strin
   return prefix || custom;
 }
 
+/**
+ * `actions` with each built-in action still on its default prompt given the
+ * current default: a saved copy would never follow later improvements.
+ */
+export function withCurrentDefaults(
+  actions: AllActionConfigs["actions"],
+  defaults: AllActionConfigs["actions"],
+): AllActionConfigs["actions"] {
+  const out = { ...actions };
+  for (const [mode, action] of Object.entries(actions)) {
+    const def = defaults[mode];
+    if (action.isBuiltIn && action.isDefaultPrompt && def) out[mode] = { ...action, systemPrompt: def.systemPrompt };
+  }
+  return out;
+}
+
 interface AIActionsState {
   configs: AllActionConfigs;
   isLoaded: boolean;
@@ -189,7 +204,7 @@ export const useAIActionsStore = create<AIActionsState>((set, get) => ({
         const merged: AllActionConfigs = {
           ...defaults,
           ...saved,
-          actions: { ...defaults.actions, ...saved.actions },
+          actions: withCurrentDefaults({ ...defaults.actions, ...saved.actions }, defaults.actions),
           globalDefaults: { ...defaults.globalDefaults, ...saved.globalDefaults },
         };
         set({ configs: merged, isLoaded: true });

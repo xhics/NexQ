@@ -5,6 +5,17 @@ use tauri::{command, AppHandle, Manager};
 
 use crate::state::AppState;
 
+/// The language the interview tools write in: the interview language, set in
+/// one place (Settings > Audio & Devices); `given` only when it is unknown.
+fn tool_language(app: &AppHandle, given: Option<String>) -> String {
+    let state = app.state::<AppState>();
+    let code = crate::commands::intelligence_commands::interview_language(&state);
+    crate::commands::intelligence_commands::language_name(&code)
+        .map(str::to_string)
+        .or_else(|| given.filter(|l| !l.trim().is_empty()))
+        .unwrap_or_else(|| "French".to_string())
+}
+
 /// Most document text sent to write the stories.
 const DOCUMENT_CHARS: usize = 40_000;
 
@@ -48,7 +59,7 @@ pub async fn generate_star_stories(
         return Err("Add your CV in Context first: the stories are drawn from it".to_string());
     }
     let documents: String = documents.chars().take(DOCUMENT_CHARS).collect();
-    let language = language.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "French".to_string());
+    let language = tool_language(&app, language);
     let prompt = stories_prompt(&documents, job_description.as_deref().unwrap_or(""), &language, count.unwrap_or(10).clamp(3, 20));
 
     let text = silent_completion(&app, prompt).await.map_err(|e| format!("Writing the stories failed: {e}"))?;
@@ -120,7 +131,7 @@ pub async fn generate_interview_debrief(app: AppHandle, transcript: String, lang
         return Err("This meeting has no transcript".to_string());
     }
     let transcript: String = transcript.chars().take(TRANSCRIPT_CHARS).collect();
-    let language = language.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "French".to_string());
+    let language = tool_language(&app, language);
     let text = silent_completion(&app, debrief_prompt(&transcript, &language))
         .await
         .map_err(|e| format!("Writing the debrief failed: {e}"))?;
@@ -158,7 +169,7 @@ pub async fn score_practice_answer(
     if answer.trim().is_empty() {
         return Err("No answer was heard".to_string());
     }
-    let language = language.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "French".to_string());
+    let language = tool_language(&app, language);
     let prompt = practice_prompt(&question, &answer, reference.as_deref().unwrap_or(""), &language);
     silent_completion(&app, prompt).await.map_err(|e| format!("Scoring the answer failed: {e}"))
 }
@@ -197,7 +208,7 @@ pub async fn learn_style(app: AppHandle, edits: Vec<StyleEdit>, language: Option
     if edits.is_empty() {
         return Err("Edit a few prepared answers first: your style is learnt from your edits".to_string());
     }
-    let language = language.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "French".to_string());
+    let language = tool_language(&app, language);
     let text = silent_completion(&app, style_prompt(&edits, &language))
         .await
         .map_err(|e| format!("Learning your style failed: {e}"))?;

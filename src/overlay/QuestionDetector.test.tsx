@@ -18,12 +18,23 @@ vi.mock("../lib/events", () => {
   };
 });
 vi.mock("../lib/userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()) }));
+/** Words you have said of the answer on screen (the overlay counts them as you read). */
+const said = vi.hoisted(() => ({ words: 0, text: "" }));
+vi.mock("../hooks/useSaidSinceAnswer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../hooks/useSaidSinceAnswer")>();
+  return {
+    ...real,
+    wordsSaidSinceAnswer: () => said.words,
+    spokenWordsSinceAnswer: () => real.plainWordList(said.text),
+  };
+});
 vi.mock("../lib/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ipc")>()),
   cancelGeneration: vi.fn(() => Promise.resolve()),
 }));
 
-import { AUTO_TRIGGER_DELAY_MS, QUICK_TRIGGER_DELAY_MS, quietWait, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion, whatToAnswer, isClosingQuestion, draftRequest, continuationRequest, unsureRequest, followOnRequest, FOLLOW_ON_MS } from "./QuestionDetector";
+import { asksForAnother, withPrepared, AUTO_TRIGGER_DELAY_MS, QUICK_TRIGGER_DELAY_MS, quietWait, QuestionDetector, QuestionPanel, lastSentence, looksLikeQuestion, whatToAnswer, isClosingQuestion, draftRequest, continuationRequest, unsureRequest, followOnRequest, FOLLOW_ON_MS, followsAnswer, isSmallTalk, wrapsUp, STALE_ANSWER_MS } from "./QuestionDetector";
+import { plainWordList } from "../hooks/useSaidSinceAnswer";
 import { runUserAction } from "../lib/userAction";
 import { cancelGeneration } from "../lib/ipc";
 import { useStreamStore } from "../stores/streamStore";
@@ -318,6 +329,33 @@ describe("Auto-Trigger", () => {
     expect(whatToAnswer("Très bonne réponse, neuf sur dix. Question suivante, parle-moi de ton dernier échec", true))
       .toBe("Question suivante, parle-moi de ton dernier échec");
     expect(whatToAnswer("Je te laisse développer sur ton dernier projet en production", true)).not.toBeNull();
+  });
+
+  it("knows a request for another situation, told from another project as a new answer", () => {
+    for (const s of [
+      "Donne-moi une autre situation où tu as dû arbitrer",
+      "Tu as un autre exemple ?",
+      "Encore un exemple, dans un autre contexte",
+      "Une deuxième expérience similaire ?",
+      "Autre chose ?",
+      "Can you give me another example?",
+    ]) {
+      expect(asksForAnother(s), s).toBe(true);
+    }
+    for (const s of ["Parle-moi d'une situation difficile", "Comment tu mesures le succès ?", "Ajoute l'impact."]) {
+      expect(asksForAnother(s), s).toBe(false);
+    }
+  });
+
+  it("answers an evaluator's mark when advice on what to add comes with it", () => {
+    for (const s of [
+      "Très bonne réponse, huit sur dix. Ajoute une ligne d'impact chiffré.",
+      "C'est solide, je te mets 8/10. Il manque le contexte et l'ampleur.",
+      "Bonne réponse. Si tu devais la rendre plus forte, donne une leçon transférable.",
+      "Très bonne réponse, neuf sur dix. Pense à donner un chiffre.",
+    ]) {
+      expect(whatToAnswer(s, true), s).not.toBeNull();
+    }
   });
 
   it("suggests questions to ask when they ask whether you have any", () => {
@@ -741,6 +779,65 @@ describe("a turn the rules don't see as a question", () => {
     expect(vi.mocked(runUserAction).mock.calls[1][1]).toBe(unsureRequest(feedback));
     expect(useStreamStore.getState().currentContent).toBe("Je commencerais par les logs.");
   });
+
+  it("while you read the answer out, a hint from them is added after it, the text you read unchanged", async () => {
+    vi.useFakeTimers();
+    setDefaults({ autoTrigger: true, autoAnswerUnsure: true });
+    answersWith("Je commencerais par les logs.", "À la Banque Nationale, l'incident touchait une vingtaine de systèmes.");
+    const first = seg("Comment tu commencerais");
+    useTranscriptStore.setState({ segments: [first] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS + 10); });
+
+    // You read it out well past the follow-on's words, then they give a hint.
+    const you = { id: "you_1", text: "Je commencerais par les logs et les traces de chaque système touché ce jour-là vraiment", speaker: "User", timestamp_ms: 2, is_final: true, confidence: 1 } as TranscriptSegment;
+    act(() => useTranscriptStore.setState({ segments: [first, you] }));
+    said.words = 15;
+    said.text = you.text;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    const hint = "D'accord, c'est bien cadré. Ajoute une ligne de contexte, d'ampleur et d'impact.";
+    act(() => useTranscriptStore.setState({ segments: [first, you, { ...seg(hint), id: "them_2" }] }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS + 10); });
+    await settle();
+    expect(vi.mocked(runUserAction).mock.calls[1][1]).toBe(followOnRequest(hint, "Je commencerais par les logs.", "Comment tu commencerais", false));
+    expect(useStreamStore.getState().currentContent).toBe("Je commencerais par les logs.\n\nÀ la Banque Nationale, l'incident touchait une vingtaine de systèmes.");
+    said.words = 0;
+    said.text = "";
+  });
+
+  it("when you speak on your own, not reading the answer, a new turn may rewrite it", async () => {
+    vi.useFakeTimers();
+    setDefaults({ autoTrigger: true, autoAnswerUnsure: true });
+    answersWith("Je commencerais par les logs.", "Mon parcours : quatorze ans.");
+    const first = seg("Comment tu commencerais");
+    useTranscriptStore.setState({ segments: [first] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS + 10); });
+
+    // "Hello, do you hear me?": you speak, but not the answer on screen.
+    const you = { id: "you_1", text: "Hello hello do you hear me okay sorry my camera is not working", speaker: "User", timestamp_ms: 2, is_final: true, confidence: 1 } as TranscriptSegment;
+    act(() => useTranscriptStore.setState({ segments: [first, you] }));
+    said.words = 12;
+    said.text = you.text;
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    const turn = "Right, so we are hiring for an AI engineer role, go ahead and walk me through your overall background";
+    act(() => useTranscriptStore.setState({ segments: [first, you, { ...seg(turn), id: "them_2" }] }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS + 10); });
+    await settle();
+    const request = vi.mocked(runUserAction).mock.calls[1][1] ?? "";
+    expect(request).not.toContain("never rewrite it");
+    said.words = 0;
+    said.text = "";
+  });
+
+  it("an answer on screen for minutes is no longer added to", () => {
+    expect(STALE_ANSWER_MS).toBeLessThanOrEqual(120_000);
+  });
+
+  it("tells the AI that a hint of what they expect is something to add, not mere feedback", () => {
+    expect(followOnRequest("Ajoute l'impact.", "- Je mesure l'adoption.", "Comment tu mesures ?")).toContain("A hint of what they expect is something to add");
+    expect(followOnRequest("Ajoute l'impact.", "- Je mesure l'adoption.", "Comment tu mesures ?", false)).toContain("A hint of what they expect is something to add");
+  });
 });
 
 describe("a clear question after a line the AI is judging", () => {
@@ -801,6 +898,127 @@ describe("a question announced, then set out as a scenario", () => {
   it("tells the AI what the answer on screen was written for, to rewrite it when it answers something else", () => {
     const req = followOnRequest("Comment tu balances standardisation et autonomie ?", "- Je mesure l'adoption par l'usage réel.", "Comment tu mesures l'adoption ?");
     expect(req).toContain('written for: "Comment tu mesures l\'adoption ?"');
-    expect(req).toContain("answers another question or subject");
+    expect(req).toContain("is a new question that answer doesn't answer");
+    // Once you are reading it out: added to, never rewritten.
+    const reading = followOnRequest("Comment tu balances standardisation et autonomie ?", "- Je mesure l'adoption.", "Comment tu mesures l'adoption ?", false);
+    expect(reading).toContain("never rewrite it");
+    expect(reading).not.toContain("↻");
+  });
+});
+
+describe("a question already answered", () => {
+  it("isn't answered again when the turn comes back glued to \"Mhmm.\"", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    render(<QuestionDetector />);
+    const question = "Question suivante, donnez-moi un exemple où vous avez dû dire non à une demande métier ?";
+    send(turnLine(question, "end"));
+    await settle();
+    expect(runUserAction).toHaveBeenCalledTimes(1);
+
+    // The transcriber keeps the turn open: the same question again, with "Mhmm.".
+    send(turnLine(`${question} Mhmm.`, "eager_end"));
+    await settle();
+    send(turnLine(`${question} Mhmm.`, "end"));
+    await settle();
+    expect(runUserAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a prepared answer", () => {
+  it("goes into the request for its question, to build the answer on, not shown apart", async () => {
+    const { useStoryStore } = await import("../stores/storyStore");
+    useStoryStore.setState({
+      stories: [{ id: "s1", title: "Chèques", questions: ["Parle-moi d'un projet avec un ROI mesurable"], keywords: ["chèques"], answer: "Sur les commandes de chèques, on est passé de 100 heures à moins de 3 heures par semaine." }],
+    });
+    const req = withPrepared("Parle-moi d'un projet avec un ROI mesurable", "Parle-moi d'un projet avec un ROI mesurable");
+    expect(req).toContain("A prepared answer the user wrote and validated fits this question");
+    expect(req).toContain("100 heures à moins de 3 heures");
+    // No story fits: the request as it was.
+    expect(withPrepared("Quelle heure est-il ?", "Quelle heure est-il ?")).toBe("Quelle heure est-il ?");
+    useStoryStore.setState({ stories: [] });
+  });
+});
+
+describe("while you read the answer out", () => {
+  it("a new question waits until you stop, so the text you read doesn't change under you", async () => {
+    vi.useFakeTimers();
+    setAutoTrigger(true);
+    vi.mocked(runUserAction).mockImplementation((mode, _q, opts) => {
+      const id = opts?.requestId ?? crypto.randomUUID();
+      const s = useStreamStore.getState();
+      s.setPending(mode, id);
+      s.startStream(mode as never, "m", "p", { requestId: id });
+      s.appendToken("Je pars toujours du besoin métier.");
+      s.endStream(5);
+      return Promise.resolve();
+    });
+    const first = seg("Comment tu construis une architecture cible ?");
+    useTranscriptStore.setState({ segments: [first] });
+    render(<QuestionDetector />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(AUTO_TRIGGER_DELAY_MS + 10); });
+    expect(runUserAction).toHaveBeenCalledTimes(1);
+
+    // You read it out, and keep reading while they ask something else.
+    const you = (text: string) => ({ id: "you_1", text, speaker: "User", timestamp_ms: 2, is_final: true, confidence: 1 }) as TranscriptSegment;
+    let reading = "Je pars";
+    said.text = "Je pars toujours du besoin";
+    act(() => useTranscriptStore.setState({ segments: [first, you(reading)] }));
+    const next = { ...seg("Et comment tu mesures l'adoption de cette cible ?"), id: "them_2" };
+    act(() => useTranscriptStore.setState({ segments: [first, you(reading), next] }));
+    for (let i = 0; i < 8; i++) {
+      reading += " toujours";
+      act(() => useTranscriptStore.setState({ segments: [first, you(reading), next] }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    }
+    expect(runUserAction).toHaveBeenCalledTimes(1);
+
+    // You stop: it is answered.
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    await settle();
+    expect(runUserAction).toHaveBeenCalledTimes(2);
+    said.text = "";
+  });
+});
+
+describe("whether you are reading the answer", () => {
+  it("is when your words follow it, not when you speak on your own", () => {
+    const answer = "I chose a controlled rollout: blue-green deployment and canary releases.\n---NOTES---\n- Intact";
+    expect(followsAnswer(answer, plainWordList("so I chose a controlled rollout with blue green"))).toBe(true);
+    expect(followsAnswer(answer, plainWordList("hello hello do you hear me sorry my camera"))).toBe(false);
+    expect(followsAnswer(answer, [])).toBe(false);
+  });
+});
+
+describe("small talk and the end of the interview (from a real session)", () => {
+  it("a greeting or a sound check is nothing to answer", () => {
+    expect(whatToAnswer("Hey, Tom. Hi. How are you?", false)).toBeNull();
+    expect(whatToAnswer("Hey, Tom. Hi. How are you?", true)).toBeNull();
+    expect(whatToAnswer("Hello. Do you hear me?", true)).toBeNull();
+    expect(isSmallTalk("Can you hear me?")).toBe(true);
+    expect(isSmallTalk("Bonjour, comment ça va ?")).toBe(true);
+    // A real question isn't small talk, even with "how".
+    expect(isSmallTalk("How would you design an AI agent for customer success?")).toBe(false);
+  });
+
+  it("a sound check before a question doesn't hide the question", () => {
+    const turn = "Okay. Sorry, your voice is breaking up. So what steps would you follow from requirement gathering to production deployment?";
+    expect(whatToAnswer(turn, false)).toBe("So what steps would you follow from requirement gathering to production deployment?");
+  });
+
+  it("the recruiter's goodbye is nothing to answer", () => {
+    const bye = "Got it. Fine. Thank you so much, that's it from my end. So this is one more person to be joined actually, but he was stuck in a different meeting... which he was actually still going on. He couldn't able to join this call. Hopefully we'll share your resume to the hiring manager and we will get back to you with the next steps on that. Okay. Perfect. Thank you so much for taking time joining the call.";
+    expect(wrapsUp(bye)).toBe(true);
+    expect(whatToAnswer(bye, false)).toBeNull();
+    expect(whatToAnswer(bye, true)).toBeNull();
+    // "Any questions for us?" at the end is still for you.
+    expect(whatToAnswer("We'll get back to you with the next steps. Do you have any questions for us?", false)).toBe("Do you have any questions for us?");
+    // Thanking you for joining at the start isn't the end.
+    expect(wrapsUp("Thank you for joining the call. Could you walk me through your experience?")).toBe(false);
+  });
+
+  it("a question followed by a few words handing you the turn is still answered", () => {
+    const turn = "So could you just go ahead and talk about your overall experience? You know, how many years you have been working as an AI lead or engineer? Whatever. Yep. You please let me go ahead.";
+    expect(whatToAnswer(turn, false)).toBe("So could you just go ahead and talk about your overall experience? You know, how many years you have been working as an AI lead or engineer?");
   });
 });

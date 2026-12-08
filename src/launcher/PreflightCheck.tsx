@@ -9,7 +9,7 @@ import {
   testSTTConnection,
 } from "../lib/ipc";
 import { useConfigStore } from "../stores/configStore";
-import { useStoryStore } from "../stores/storyStore";
+import { activeStories, useStoryStore } from "../stores/storyStore";
 import { localChatModel } from "../lib/offlineFallback";
 
 type Status = "pending" | "ok" | "fail" | "skip";
@@ -80,7 +80,7 @@ export async function runPreflight(): Promise<CheckResult[]> {
   );
   checks.push(
     useStoryStore.getState().load().then((): CheckResult => {
-      const n = useStoryStore.getState().stories.length;
+      const n = activeStories(useStoryStore.getState()).length;
       return n > 0
         ? { label: `Prepared answers (${n})`, status: "ok" }
         : { label: "Prepared answers", status: "skip", hint: "Optional: write them in Settings > Prepared Answers" };

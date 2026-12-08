@@ -22,13 +22,17 @@ let youAt = 0;
 let youKey = "";
 let watching = false;
 
-type Line = { id: string; speaker: string; text: string };
+type Line = { id: string; speaker: string; text: string; pending_text?: string };
 
-/** The newest line of a speaker, as "id:length" ("" when none). */
+/**
+ * The newest line of a speaker, as "id:length" ("" when none). Its interim
+ * words count: a transcriber that finalizes by turn (Flux) keeps the final
+ * text still for as long as the speaker talks.
+ */
 function newestKey(segments: ReadonlyArray<Line>, whose: (speaker: string) => boolean): string {
   for (let i = segments.length - 1; i >= 0; i--) {
     const seg = segments[i];
-    if (whose(seg.speaker)) return `${seg.id}:${seg.text.length}`;
+    if (whose(seg.speaker)) return `${seg.id}:${(seg.pending_text?.trim() || seg.text).length}`;
   }
   return "";
 }

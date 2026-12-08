@@ -25,8 +25,6 @@ export function AudioSetupStep() {
     setMeetingAudioConfig,
     micDeviceId,
     systemDeviceId,
-    setMicDeviceId,
-    setSystemDeviceId,
   } = useConfigStore();
 
   const { micLevel, micPeak, systemLevel, systemPeak } = useAudioLevel();
@@ -111,11 +109,8 @@ export function AudioSetupStep() {
       },
       preset_name: null,
     };
+    // It keeps the legacy device fields in sync itself.
     setMeetingAudioConfig(updated);
-
-    // Also update legacy fields for backward compat
-    if (party === "you") setMicDeviceId(deviceId);
-    if (party === "them") setSystemDeviceId(deviceId);
   }
 
   // Smart Source Suggestion: scan each device for audio activity

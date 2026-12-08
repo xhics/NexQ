@@ -25,8 +25,11 @@ pub fn add_context_resource(
     resource: &ContextResource,
 ) -> Result<(), DatabaseError> {
     conn.execute(
-        "INSERT INTO context_resources (id, name, file_type, file_path, size_bytes, token_count, preview, loaded_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        &format!(
+            "INSERT INTO context_resources (id, name, file_type, file_path, size_bytes, token_count, preview, loaded_at, profile_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {})",
+            super::profiles::CURRENT_PROFILE
+        ),
         params![
             resource.id,
             resource.name,
@@ -74,11 +77,14 @@ pub fn get_context_resource(
 
 /// List all context resources, ordered by most recently loaded.
 pub fn list_context_resources(conn: &Connection) -> Result<Vec<ContextResource>, DatabaseError> {
-    let mut stmt = conn.prepare(
+    // The active profile's documents only.
+    let mut stmt = conn.prepare(&format!(
         "SELECT id, name, file_type, file_path, size_bytes, token_count, preview, loaded_at
          FROM context_resources
+         WHERE profile_id = {}
          ORDER BY loaded_at DESC",
-    )?;
+        super::profiles::CURRENT_PROFILE
+    ))?;
 
     let rows = stmt.query_map([], |row| {
         Ok(ContextResource {

@@ -1,8 +1,9 @@
 import { Radar } from "lucide-react";
+import { Advanced } from "./Advanced";
 import { useConfigStore } from "../stores/configStore";
 import { useMeetingScenarios, useScenarioStore } from "../stores/scenarioStore";
 import { isMacPlatform } from "../lib/shortcutLabel";
-import type { AIScenario, MeetingDetectionConfig } from "../lib/types";
+import type { MeetingDetectionConfig } from "../lib/types";
 
 type AppKey = "zoom" | "teams" | "google_meet" | "webex" | "slack" | "discord";
 
@@ -36,7 +37,7 @@ export function MeetingDetectionSettings() {
   const setConfig = useConfigStore((s) => s.setMeetingDetection);
   const update = (patch: Partial<MeetingDetectionConfig>) => setConfig({ ...config, ...patch });
   const scenarios = useMeetingScenarios();
-  const startAs = useScenarioStore((s) => s.resolveScenario(config.default_scenario));
+  const active = useScenarioStore((s) => s.resolveScenario(s.activeScenarioId));
   // Detection reads Windows audio sessions; macOS support comes later.
   const unsupported = isMacPlatform();
 
@@ -80,8 +81,7 @@ export function MeetingDetectionSettings() {
         <p className="text-meta text-muted-foreground/70">Available on Windows for now; macOS support is coming.</p>
       ) : (
         config.enabled && (
-          <>
-            <div className="h-px bg-border/20" />
+          <Advanced id="meeting-detection" inline label="Options" hint="apps, start as, prompt timing">
             <div>
               <span className="text-xs font-medium text-foreground/80">Apps</span>
               <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Apps to detect">
@@ -110,20 +110,13 @@ export function MeetingDetectionSettings() {
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <label className="block">
+              <div className="block">
                 <span className="text-xs font-medium text-foreground/80">Start as</span>
-                <select
-                  value={startAs}
-                  onChange={(e) => update({ default_scenario: e.target.value as AIScenario })}
-                  className="mt-1.5 w-full cursor-pointer rounded-lg border border-border/50 bg-background px-3 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
-                >
-                  {scenarios.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {/* The active scenario: chosen in one place, AI Actions > Scenarios. */}
+                <p className="mt-1.5 rounded-lg border border-border/30 px-3 py-2 text-xs text-muted-foreground" title="Set in AI Actions > Scenarios">
+                  {scenarios.find((s) => s.id === active)?.name ?? active} (active scenario)
+                </p>
+              </div>
               <label className="block">
                 <span className="text-xs font-medium text-foreground/80">Hide the prompt after</span>
                 <select
@@ -156,7 +149,7 @@ export function MeetingDetectionSettings() {
             <p className="text-meta text-muted-foreground/60">
               Each check takes a few milliseconds. More often means the prompt appears sooner after a call starts.
             </p>
-          </>
+          </Advanced>
         )
       )}
     </div>

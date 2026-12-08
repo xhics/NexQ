@@ -244,11 +244,18 @@ export async function generateAssist(
   const answerStyle = opts.pastMeetingId
     ? undefined
     : (await import("../stores/configStore")).useConfigStore.getState().answerStyle;
+  // A live answer sees the answers already shown, to tell another project.
+  const earlierAnswers = opts.pastMeetingId
+    ? ""
+    : (await import("./earlierAnswers")).earlierAnswersText(
+      (await import("../stores/streamStore")).useStreamStore.getState().responseHistory,
+    );
 
   return invoke("generate_assist", {
     mode,
     customQuestion,
     ...(answerStyle ? { answerStyle } : {}),
+    ...(earlierAnswers ? { earlierAnswers } : {}),
     transcriptSegments: JSON.stringify(segments),
     requestId,
     ...(opts.pastMeetingId ? { pastMeetingId: opts.pastMeetingId } : {}),
@@ -455,6 +462,11 @@ export async function setActiveScenario(
   questionDetectionPrompt: string
 ): Promise<void> {
   return invoke("set_active_scenario", { systemPrompt, summaryPrompt, questionDetectionPrompt });
+}
+
+/** The interview this meeting is for (the job applied for), "" for none. */
+export async function setInterviewContext(context: string): Promise<void> {
+  return invoke("set_interview_context", { context });
 }
 
 export async function updateSpeakerContext(speakerContext: string): Promise<void> {

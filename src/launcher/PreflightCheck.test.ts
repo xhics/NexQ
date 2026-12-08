@@ -10,7 +10,8 @@ vi.mock("../lib/ipc", () => ({
   listModels: vi.fn(async () => [{ id: "qwen2.5:3b" }]),
 }));
 vi.mock("../stores/storyStore", () => ({
-  useStoryStore: { getState: () => ({ load: async () => {}, stories: [] }) },
+  useStoryStore: { getState: () => ({ load: async () => {}, stories: [], activeInterviewId: null }) },
+  activeStories: (s: { stories: unknown[] }) => s.stories,
 }));
 
 import { runPreflight } from "./PreflightCheck";

@@ -26,6 +26,8 @@ use commands::audio_commands;
 // == MODULE COMMANDS: stt ==
 use commands::stt_commands;
 use commands::story_commands;
+use commands::calendar_commands;
+use commands::profile_commands;
 // == MODULE COMMANDS: llm ==
 use commands::llm_commands;
 use commands::log_commands;
@@ -571,6 +573,7 @@ pub fn run() {
             intelligence_commands::update_action_configs,
             intelligence_commands::get_action_configs,
             intelligence_commands::set_active_scenario,
+            intelligence_commands::set_interview_context,
             intelligence_commands::update_speaker_context,
             // == COMMANDS: context ==
             context_commands::load_context_file,
@@ -662,6 +665,9 @@ pub fn run() {
             translation_commands::set_translation_provider,
             translation_commands::translate_text,
             story_commands::generate_star_stories,
+            calendar_commands::fetch_calendar,
+            profile_commands::get_active_profile,
+            profile_commands::set_active_profile,
             story_commands::generate_interview_debrief,
             story_commands::score_practice_answer,
             story_commands::learn_style,

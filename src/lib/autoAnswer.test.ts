@@ -6,7 +6,7 @@ vi.mock("./ipc", async (importOriginal) => ({
 }));
 vi.mock("./userAction", () => ({ runUserAction: vi.fn(() => Promise.resolve()) }));
 
-import { decideTurnStep, makeWayForYou, runYourAction, looksComplete } from "./autoAnswer";
+import { decideTurnStep, makeWayForYou, runYourAction, looksComplete, isBackchannel } from "./autoAnswer";
 import { cancelGeneration } from "./ipc";
 import { runUserAction } from "./userAction";
 import { useQuestionStore, type AutoAnswerRef } from "../stores/questionStore";
@@ -148,5 +148,14 @@ describe("an answer you ask for", () => {
     await makeWayForYou();
     expect(cancelGeneration).not.toHaveBeenCalled();
     expect(useStreamStore.getState().isRunning("yours")).toBe(true);
+  });
+});
+
+describe("acknowledging sounds", () => {
+  it("counts \"Mhmm\", \"Mmmm\" and \"Hmmm, d'accord\" as acknowledgements, not as turns to answer", () => {
+    expect(isBackchannel("Mhmm.")).toBe(true);
+    expect(isBackchannel("Mmmm")).toBe(true);
+    expect(isBackchannel("Hmmm, d'accord.")).toBe(true);
+    expect(isBackchannel("Mais pourquoi ?")).toBe(false);
   });
 });

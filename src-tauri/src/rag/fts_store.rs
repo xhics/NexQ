@@ -18,17 +18,21 @@ pub fn search_keywords(
         return Ok(Vec::new());
     }
 
-    let sql = "
+    // The active profile's chunks only.
+    let sql = format!(
+        "
         SELECT c.chunk_id, bm25(rag_fts) AS score
         FROM rag_fts f
         JOIN rag_chunks c ON c.rowid = f.rowid
-        WHERE rag_fts MATCH ?1
+        WHERE rag_fts MATCH ?1 AND {}
         ORDER BY score
         LIMIT ?2
-    ";
+    ",
+        crate::db::profiles::chunk_in_profile("c.file_id")
+    );
 
     let mut stmt = conn
-        .prepare(sql)
+        .prepare(&sql)
         .map_err(|e| format!("FTS query prepare failed: {}", e))?;
 
     let rows = stmt

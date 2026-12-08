@@ -28,7 +28,7 @@ export function releasesBetween(
 }
 
 export function changelogUrl(version: string): string {
-  return `https://raw.githubusercontent.com/naxhq/NexQ/v${version}/CHANGELOG.md`;
+  return `https://raw.githubusercontent.com/xhics/NexQ/v${version}/CHANGELOG.md`;
 }
 
 const FETCH_LIMIT_MS = 8_000;

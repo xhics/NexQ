@@ -5,6 +5,7 @@ import type { ThemeMode } from "../lib/types";
 import { Eye } from "lucide-react";
 import { StealthSettings } from "./StealthSettings";
 import { MeetingDetectionSettings } from "./MeetingDetectionSettings";
+import { CalendarSettings } from "./CalendarSettings";
 
 export function GeneralSettings() {
   const theme = useConfigStore((s) => s.theme);
@@ -18,6 +19,8 @@ export function GeneralSettings() {
   const dataDirectory = useConfigStore((s) => s.dataDirectory);
   const overlayOpacity = useConfigStore((s) => s.overlayOpacity);
   const setOverlayOpacity = useConfigStore((s) => s.setOverlayOpacity);
+  const compactOpacity = useConfigStore((s) => s.compactOpacity ?? 0.53);
+  const setCompactOpacity = useConfigStore((s) => s.setCompactOpacity);
 
   const handleChangeDataDir = useCallback(async () => {
     try {
@@ -76,6 +79,9 @@ export function GeneralSettings() {
 
       {/* Meeting detection */}
       <MeetingDetectionSettings />
+
+      {/* Calendar: meetings named after the event on now */}
+      <CalendarSettings />
 
       {/* Toggle Options */}
       <div className="rounded-xl border border-border/30 bg-card/50 p-5 space-y-5">
@@ -167,12 +173,6 @@ export function GeneralSettings() {
         </div>
       </div>
 
-      {/* Moved notice */}
-      <div className="rounded-xl border border-info/20 bg-info/5 px-5 py-3">
-        <p className="text-xs text-info/80">
-          Context Window, Question Detection, Auto-Answer, and AI instructions have moved to the <strong className="text-info">AI Actions</strong> tab.
-        </p>
-      </div>
 
       {/* Overlay Opacity */}
       <div className="rounded-xl border border-border/30 bg-card/50 p-5">
@@ -180,9 +180,9 @@ export function GeneralSettings() {
           <div className="flex items-center gap-2">
             <Eye className="h-3.5 w-3.5 text-muted-foreground" />
             <div>
-              <label className="text-sm font-medium text-foreground">Overlay Transparency</label>
+              <label className="text-sm font-medium text-foreground">Transparency</label>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                How transparent the overlay background is
+                The overlay background, and below it the compact answer box
               </p>
             </div>
           </div>
@@ -203,6 +203,22 @@ export function GeneralSettings() {
           <span className="text-[10px] text-muted-foreground/50">Transparent</span>
           <span className="text-[10px] text-muted-foreground/50">Solid</span>
         </div>
+
+        {/* The compact answer box's own transparency, in the same place (also set from the box). */}
+        <div className="mt-4 flex items-center justify-between">
+          <label className="text-xs font-medium text-foreground" htmlFor="compact-opacity">Compact answer box</label>
+          <span className="text-xs font-mono text-muted-foreground w-10 text-right">{Math.round(compactOpacity * 100)}%</span>
+        </div>
+        <input
+          id="compact-opacity"
+          type="range"
+          min={0.02}
+          max={1}
+          step={0.01}
+          value={compactOpacity}
+          onChange={(e) => setCompactOpacity(parseFloat(e.target.value))}
+          className="mt-2 w-full h-1.5 rounded-full appearance-none bg-secondary cursor-pointer accent-primary"
+        />
       </div>
 
       {/* Data Directory */}

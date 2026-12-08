@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useConfigStore } from "../../stores/configStore";
+import { languageLabel } from "../../lib/sttLanguages";
 import { BookmarkPlus, Check, GraduationCap, Loader2 } from "lucide-react";
 import type { Meeting } from "../../lib/types";
 import { useStoryStore } from "../../stores/storyStore";
@@ -62,7 +64,7 @@ export function DebriefTab({ meeting }: { meeting: Meeting }) {
     setError(null);
     try {
       const { generateInterviewDebrief } = await import("../../lib/ipc");
-      const text = await generateInterviewDebrief(transcriptText(meeting), "French");
+      const text = await generateInterviewDebrief(transcriptText(meeting), languageLabel(useConfigStore.getState().sttLanguage));
       const parsed = parseDebrief(text);
       setItems(parsed);
       setSaved(new Set());
@@ -79,7 +81,7 @@ export function DebriefTab({ meeting }: { meeting: Meeting }) {
     const store = useStoryStore.getState();
     store.setStories([
       ...store.stories,
-      { id: crypto.randomUUID(), title: item.question.slice(0, 80), questions: [item.question], keywords: [], answer: item.better, original: item.better },
+      { id: crypto.randomUUID(), title: item.question.slice(0, 80), questions: [item.question], keywords: [], answer: item.better, original: item.better, interviewId: store.activeInterviewId ?? undefined },
     ]);
     setSaved(new Set(saved).add(index));
     showToast("Saved to Prepared Answers", "success");

@@ -22,7 +22,7 @@ const PROMPT_FIELDS: {
   label: string;
   description: string;
 }[] = [
-  { key: "system_prompt", label: "System Prompt", description: "Instructions for the AI's role and behavior during the meeting" },
+  { key: "system_prompt", label: "Meeting Context", description: "The meeting's background for a Claude session. How each answer is written is set in one place: AI Actions (prompt, style, custom instructions)" },
   { key: "summary_prompt", label: "Summary Prompt", description: "Structure and focus for post-meeting summaries" },
   { key: "question_detection_prompt", label: "Question Detection", description: "Rules for detecting and prioritizing questions from transcript" },
 ];
